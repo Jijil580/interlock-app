@@ -4,7 +4,7 @@ import {
   HardHat, Landmark, Menu, Package, ReceiptIndianRupee, Settings, ShieldCheck,
   ShoppingCart, Smartphone, Store, Truck, UserRoundPlus, UsersRound,
   WalletCards, LogOut, Printer, Pencil, Trash2, BookOpen,
-  ArrowLeftRight
+  ArrowLeftRight, RefreshCw, FilterX
 } from "lucide-react";
 
 const API_BASE = (import.meta.env.VITE_API_URL || "").replace(/\/+$/, "").replace(/\/api$/, "");
@@ -52,7 +52,7 @@ const NAV_ICON_MAP = {
   cashflowhub: Landmark, admincontrol: ShieldCheck, officehub: Building2,
   dashboard: BarChart3, reports: FileText, sitework: Building2,
   dailyreport: ClipboardList, mysitereports: FileSearch, sitereport: Building2,
-  workerreport: ClipboardList, workerreport2: HardHat, workplan: CalendarCheck,
+  workerreport: ClipboardList, workerreport2: HardHat, workplan: CalendarCheck, plans: CalendarCheck,
   quotations: FileText, driversubmit: Truck, driverreports: Truck,
 };
 const findMasterItem = (row, masters = []) => masters.find(m => (
@@ -1306,6 +1306,7 @@ function SiteWork({ siteWorks, setSiteWorks, user }) {
   const [workers, setWorkers] = useState([]);
   const [extraWorkTypes, setExtraWorkTypes] = useState([]);
   const [materialTypes, setMaterialTypes] = useState([]);
+  const [masterDataError, setMasterDataError] = useState("");
   const [loading, setLoading] = useState(true);
   const [showAdd, setShowAdd] = useState(false);
   const [editItem, setEditItem] = useState(null);
@@ -1324,9 +1325,24 @@ function SiteWork({ siteWorks, setSiteWorks, user }) {
       setWorkers(Array.isArray(w)?w:[]);
       setExtraWorkTypes(Array.isArray(e)?e:[]);
       setMaterialTypes(Array.isArray(m)?m:[]);
+      setMasterDataError(Array.isArray(i)?"":"Unable to load Interlock Master Data. Check your connection and retry.");
       setLoading(false);
     });
   },[]);
+
+  const openNewSite = async () => {
+    setMasterDataError("");
+    setShowAdd(true);
+    const [types, workersList, extraTypes, materials] = await Promise.all([
+      api("GET", "/masterdata/interlock"), api("GET", "/workers"),
+      api("GET", "/masterdata/extrawork"), api("GET", "/masterdata/materials"),
+    ]);
+    setInterlockTypes(Array.isArray(types) ? types : []);
+    setWorkers(Array.isArray(workersList) ? workersList : []);
+    setExtraWorkTypes(Array.isArray(extraTypes) ? extraTypes : []);
+    setMaterialTypes(Array.isArray(materials) ? materials : []);
+    setMasterDataError(Array.isArray(types) ? "" : "Unable to load Interlock Master Data. Check your connection and retry.");
+  };
 
   const calcTotal = (f) => {
     const base = +(f.workSize||0) * +(f.ratePerUnit||0);
@@ -1432,7 +1448,7 @@ function SiteWork({ siteWorks, setSiteWorks, user }) {
       <div className="flex items-center justify-between">
         <h2 className="text-xl font-black text-gray-900">🏗️ Create New Site Work</h2>
         {(isAdminLike(user.role)||user.role==="supervisor")&&(
-          <button onClick={()=>setShowAdd(true)} className="bg-amber-500 text-white px-4 py-2 rounded-xl text-sm font-bold hover:bg-amber-600 shadow">+ New Site</button>
+          <button onClick={openNewSite} className="bg-amber-500 text-white px-4 py-2 rounded-xl text-sm font-bold hover:bg-amber-600 shadow">+ New Site</button>
         )}
       </div>
 
@@ -1489,7 +1505,7 @@ function SiteWork({ siteWorks, setSiteWorks, user }) {
         ))}
       </div>
 
-      {showAdd&&<SiteWorkForm title="New Site" initData={emptyForm} onSave={save} onClose={()=>setShowAdd(false)} interlockTypes={interlockTypes} workers={workers} extraWorkTypes={extraWorkTypes} materialTypes={materialTypes} calcTotal={calcTotal} />}
+      {showAdd&&<SiteWorkForm title="New Site" initData={emptyForm} onSave={save} onClose={()=>setShowAdd(false)} interlockTypes={interlockTypes} workers={workers} extraWorkTypes={extraWorkTypes} materialTypes={materialTypes} masterDataError={masterDataError} onRetryMasterData={openNewSite} calcTotal={calcTotal} />}
       {editItem&&<SiteWorkForm title="Edit Site" initData={editItem} onSave={saveEdit} onClose={()=>setEditItem(null)} interlockTypes={interlockTypes} workers={workers} extraWorkTypes={extraWorkTypes} materialTypes={materialTypes} calcTotal={calcTotal} />}
 
       {viewItem&&(
@@ -1562,7 +1578,7 @@ function SiteWork({ siteWorks, setSiteWorks, user }) {
   );
 }
 
-function SiteWorkForm({ title, initData, onSave, onClose, interlockTypes, workers, extraWorkTypes, materialTypes, calcTotal }) {
+function SiteWorkForm({ title, initData, onSave, onClose, interlockTypes, workers, extraWorkTypes, materialTypes, masterDataError = "", onRetryMasterData, calcTotal }) {
   const [f, setF] = useState({...initData});
   const [ewForm, setEwForm] = useState({name:"",qty:"1",rate:""});
   const [emForm, setEmForm] = useState({name:"",qty:"",unit:"nos",rate:""});
@@ -1663,7 +1679,7 @@ function SiteWorkForm({ title, initData, onSave, onClose, interlockTypes, worker
               <option value="">-- Select Interlock Type --</option>
               {interlockTypes.map(i=><option key={i._id} value={i._id}>{[i.name,i.category,i.color,i.shape,i.size&&`${i.size} inch`,i.thickness&&`${i.thickness} inch thick`].filter(Boolean).join(" / ")}</option>)}
             </select>
-            {interlockTypes.length===0&&<div className="mt-1 text-xs font-semibold text-red-600">No interlock types found in Master Data.</div>}
+            {masterDataError ? <div className="mt-1 flex items-center gap-2 text-xs font-semibold text-red-600"><span>{masterDataError}</span><button type="button" onClick={onRetryMasterData} className="underline">Retry</button></div> : interlockTypes.length===0&&<div className="mt-1 text-xs font-semibold text-amber-700">No interlock types found in Master Data. Add them under Master Data → Interlock Types.</div>}
           </div>
           <Input label="Color / Specification" value={f.interlockColor||""} onChange={e=>setF({...f,interlockColor:e.target.value})} placeholder="e.g. Grey, Natural" />
           <div className="grid grid-cols-3 gap-2">
@@ -2136,6 +2152,10 @@ function DailyReport({ user, initialEditReport, onInitialEditOpened }) {
   const [entrySection, setEntrySection] = useState("site");
   const [reportSection, setReportSection] = useState("site");
   const [reportFilters, setReportFilters] = useState({date:"",siteName:"",workerName:"",type:""});
+  const [reportLoadError, setReportLoadError] = useState("");
+  const [editingWorkerIndex, setEditingWorkerIndex] = useState(null);
+  const [savingReport, setSavingReport] = useState(false);
+  const [viewSection, setViewSection] = useState("");
 
   const emptyForm = {
     siteName:"", siteId:"", date:today(), siteStatus:"running",
@@ -2147,11 +2167,12 @@ function DailyReport({ user, initialEditReport, onInitialEditOpened }) {
     payments:[], // [{type, siteName, date, mode, amount, pending, remarks, materialName, supplierName, equipmentName, receivedFrom}]
   };
   const [form, setForm] = useState(emptyForm);
-  const [workerEntry, setWorkerEntry] = useState({
+  const emptyWorkerEntry = {
     workerName:"", attendance:"present", dutyArea:"", workDone:"",
     workCategory:"", workArea:"", unit:"Sqft", rate:"", loadingCharge:"", unloadingCharge:"", salary:"",
     paymentGiven:"", pending:"", remarks:"", paymentMode:"Cash"
-  });
+  };
+  const [workerEntry, setWorkerEntry] = useState(emptyWorkerEntry);
   const emptyPayForm = {type:"Site Payment Received",workerName:"",siteName:"",date:today(),mode:"Cash",amount:"",pending:"",remarks:"",materialName:"",supplierName:"",equipmentName:"",receivedFrom:"",expenseName:""};
   const [payForm, setPayForm] = useState(emptyPayForm);
 
@@ -2160,6 +2181,7 @@ function DailyReport({ user, initialEditReport, onInitialEditOpened }) {
       setSiteWorks(Array.isArray(sw)?sw:[]);
       setWorkers(Array.isArray(w)?w:[]);
       setReports(Array.isArray(dr)?dr:[]);
+      setReportLoadError(Array.isArray(dr)?"":"Reports could not be loaded. Please retry.");
       setLoading(false);
     });
   },[]);
@@ -2184,8 +2206,8 @@ function DailyReport({ user, initialEditReport, onInitialEditOpened }) {
     type: section === "site" ? "Site Payment Received" : section === "office" ? "Cash Received from Office" : "Material Payment"
   });
   const reportSectionsOf = (report) => {
-    if (["site","workers","expenses","office"].includes(report.entrySection)) return [report.entrySection];
-    if (Array.isArray(report.entrySections) && report.entrySections.length) return report.entrySections;
+    if (["site","workers","expenses","office"].includes(report.entrySection)) return [...new Set([report.entrySection,...((report.workerEntries||[]).length?["workers"]:[])])];
+    if (Array.isArray(report.entrySections) && report.entrySections.length) return [...new Set([...report.entrySections,...((report.workerEntries||[]).length?["workers"]:[])])];
     const sections = [];
     const hasWorkers = (report.workerEntries||[]).length>0 || report.workersDetail || (report.workerPayments||[]).length>0;
     const hasExpenses = (report.payments||[]).some(isExpensePayment) || report.expenses;
@@ -2201,11 +2223,11 @@ function DailyReport({ user, initialEditReport, onInitialEditOpened }) {
   };
   const visibleReports = reports.filter(r=>{
     if (isAdminLike(user.role)) return true;
-    const allowedSite = mySites.some(s=>reportBelongsToSite(r,s));
-    return user.role === "supervisor" ? allowedSite : sameText(r.addedBy,user.name) || allowedSite;
+    const allowedSite = mySites.some(s=>reportBelongsToSite(r,s)||(r.workerEntries||[]).some(w=>reportBelongsToSite({siteId:w.siteId,siteName:w.siteName},s)));
+    return sameText(r.addedBy,user.name) || allowedSite;
   });
   const siteNameMap = new Map();
-  [...mySites.map(site=>site.customerName),...visibleReports.map(report=>report.siteName)].filter(Boolean).forEach(name=>{
+  [...mySites.map(site=>site.customerName),...visibleReports.flatMap(report=>[report.siteName,...(report.workerEntries||[]).map(w=>w.siteName)])].filter(Boolean).forEach(name=>{
     const key=normalizedText(name);
     if(key&&!siteNameMap.has(key)) siteNameMap.set(key,String(name).trim());
   });
@@ -2233,8 +2255,8 @@ function DailyReport({ user, initialEditReport, onInitialEditOpened }) {
   const sectionRows = {
     site: filteredSectionReports.site
       .sort((a,b)=>(b.date||"").localeCompare(a.date||"")),
-    workers: filteredSectionReports.workers.flatMap(r=>(r.workerEntries||[]).map((w,i)=>({...w,report:r,rowId:`${r._id}-w-${i}`})))
-      .filter(w=>filterText(w.workerName, reportFilters.workerName)&&filterText(w.workCategory, reportFilters.type))
+    workers: sectionReports.workers.flatMap(r=>(r.workerEntries||[]).map((w,i)=>({...w,siteName:w.siteName||r.siteName,report:r,rowId:`${r._id}-w-${i}`})))
+      .filter(w=>(!reportFilters.date||w.report.date===reportFilters.date)&&(!reportFilters.siteName||sameText(w.siteName,reportFilters.siteName))&&filterText(w.workerName, reportFilters.workerName)&&filterText(w.workCategory, reportFilters.type))
       .sort((a,b)=>(b.report.date||"").localeCompare(a.report.date||"")),
     expenses: filteredSectionReports.expenses.flatMap(r=>(r.payments||[]).filter(isExpensePayment).map((p,i)=>({...p,report:r,rowId:`${r._id}-p-${i}`})))
       .filter(p=>filterText(p.type, reportFilters.type))
@@ -2243,56 +2265,43 @@ function DailyReport({ user, initialEditReport, onInitialEditOpened }) {
       .sort((a,b)=>(b.date||"").localeCompare(a.date||"")),
   };
 
-  const addWorkerEntry = () => {
-    if (!workerEntry.workerName) return;
-    const normalize = (v) => String(v || "").trim().toLowerCase();
-    const duplicateInFormIndex = (form.workerEntries || []).findIndex(w =>
-      normalize(w.workerName) === normalize(workerEntry.workerName) &&
-      normalize(w.workCategory) === normalize(workerEntry.workCategory)
-    );
-    if (duplicateInFormIndex >= 0) {
-      const editExisting = window.confirm("Worker work entry already exists for this date and site.\nDo you want to edit the existing entry?");
-      if (editExisting) {
-        const existing = form.workerEntries[duplicateInFormIndex];
-        setWorkerEntry({
-          ...existing,
-          workArea: String(existing.workArea || ""),
-          rate: String(existing.rate || ""),
-          loadingCharge: String(existing.loadingCharge || ""),
-          unloadingCharge: String(existing.unloadingCharge || ""),
-          salary: String(existing.salary || existing.amountEarned || ""),
-          paymentGiven: String(existing.paymentGiven || ""),
-          pending: String(existing.pending || "")
-        });
-        setForm(f => ({ ...f, workerEntries: f.workerEntries.filter((_, i) => i !== duplicateInFormIndex) }));
-      }
-      return;
-    }
+  const currentWorkerRow = () => {
     const area = parseFloat(workerEntry.workArea) || 0;
     const rate = parseFloat(workerEntry.rate) || 0;
     const loadingCharge = parseFloat(workerEntry.loadingCharge) || 0;
     const unloadingCharge = parseFloat(workerEntry.unloadingCharge) || 0;
-    const totalAmount = (area * rate) + loadingCharge + unloadingCharge;
+    const calculated = area * rate + loadingCharge + unloadingCharge;
+    const original = editingWorkerIndex===null ? null : form.workerEntries[editingWorkerIndex];
+    const calculationChanged = original && ["workArea","rate","loadingCharge","unloadingCharge"].some(key=>(parseFloat(workerEntry[key])||0)!==(parseFloat(original[key])||0));
+    // Older entries can store earnings without an area/rate breakdown.
+    const total = original&&!calculationChanged ? +(original.amountEarned??original.salary??calculated)||0 : calculated;
     const paid = parseFloat(workerEntry.paymentGiven) || 0;
-    const pending = Math.max(0, totalAmount - paid);
-
-    setForm(f=>({
-      ...f,
-      workerEntries:[
-        ...(f.workerEntries||[]),
-        {
-          ...workerEntry,
-          salary: totalAmount,
-          amountEarned: totalAmount,
-          paymentGiven: paid,
-          pending,
-          workArea: area,
-          rate,
-          loadingCharge,
-          unloadingCharge
-        }
-      ]
-    }));
+    return {...workerEntry,siteId:workerEntry.siteId||form.siteId,siteName:workerEntry.siteName||form.siteName,workArea:area,rate,loadingCharge,unloadingCharge,salary:total,amountEarned:total,paymentGiven:paid,pending:Math.max(0,total-paid)};
+  };
+  const editWorkerRow = (index) => {
+    const row = form.workerEntries[index];
+    setWorkerEntry({...row,siteId:row.siteId||form.siteId,siteName:row.siteName||form.siteName});
+    setEditingWorkerIndex(index);
+  };
+  const addWorkerEntry = () => {
+    if (!workerEntry.workerName) return;
+    if (!workerEntry.siteId && !form.siteId) return window.alert("Please select the worker's site.");
+    const normalize = (v) => String(v || "").trim().toLowerCase();
+    const duplicateInFormIndex = (form.workerEntries || []).findIndex((w,index) => index !== editingWorkerIndex &&
+      normalize(w.workerName) === normalize(workerEntry.workerName) &&
+      normalize(w.workCategory) === normalize(workerEntry.workCategory) &&
+      normalize(w.siteId||form.siteId) === normalize(workerEntry.siteId||form.siteId)
+    );
+    if (duplicateInFormIndex >= 0) {
+      const editExisting = window.confirm("Worker work entry already exists for this date and site.\nDo you want to edit the existing entry?");
+      if (editExisting) {
+        editWorkerRow(duplicateInFormIndex);
+      }
+      return;
+    }
+    const entry = currentWorkerRow();
+    setForm(f=>({...f,workerEntries:editingWorkerIndex===null?[...(f.workerEntries||[]),entry]:f.workerEntries.map((row,index)=>index===editingWorkerIndex?entry:row)}));
+    setEditingWorkerIndex(null);
 
     setWorkerEntry({
       workerName:"", attendance:"present", dutyArea:"", workDone:"",
@@ -2346,13 +2355,26 @@ function DailyReport({ user, initialEditReport, onInitialEditOpened }) {
   };
 
   const save = async () => {
+    if (savingReport) return;
     if (!form.date) return;
     if (entrySection === "site" && !form.siteName) {
       window.alert("Please select or type site name.");
       return;
     }
+    let source = form;
+    if (entrySection === "workers" && workerEntry.workerName) {
+      if (!workerEntry.siteId && !form.siteId) return window.alert("Please select the worker's site.");
+      const entry = currentWorkerRow();
+      const duplicate = form.workerEntries.some((row,index)=>index!==editingWorkerIndex&&sameText(row.workerName,entry.workerName)&&sameText(row.workCategory,entry.workCategory)&&sameText(row.siteId||form.siteId,entry.siteId));
+      if (duplicate) return window.alert("This worker/category already exists for this site. Use Edit Entry to correct that row.");
+      source = {...form,workerEntries:editingWorkerIndex===null?[...form.workerEntries,entry]:form.workerEntries.map((row,index)=>index===editingWorkerIndex?entry:row)};
+    }
+    if (entrySection === "workers" && !source.workerEntries.length) {
+      window.alert("Add a worker entry before submitting the report.");
+      return;
+    }
 
-    const reportPayload = sectionReportPayload(form, entrySection);
+    const reportPayload = sectionReportPayload(source, entrySection);
     const cleanPayments = (reportPayload.payments||[]).filter(p=>p.type!=="Worker Payment");
     const workerPaidTotal = (reportPayload.workerEntries||[]).reduce((a,w)=>a+(+(w.paymentGiven)||0),0);
     const totalPayments = cleanPayments.filter(p=>!isSiteReceipt(p)&&!isOfficeCashReceived(p)).reduce((a,p)=>a+(+(p.amount)||0),0) + workerPaidTotal;
@@ -2367,20 +2389,27 @@ function DailyReport({ user, initialEditReport, onInitialEditOpened }) {
     if (reportPayload._id) {
       const audit = requestAuditReason("edit", "daily report", user);
       if (!audit) return;
+      setSavingReport(true);
       item = await api("PUT", `/dailyreport/${reportPayload._id}`, {...savePayload,addedBy:reportPayload.addedBy || user.name,...audit});
     } else {
+      setSavingReport(true);
       item = await api("POST","/dailyreport",{...savePayload,addedBy:user.name});
     }
+    setSavingReport(false);
     if(item._id){
       setReports(p=>reportPayload._id ? p.map(r=>r._id===item._id?item:r) : [item,...p]);
       if (form.siteId) api("GET","/sitework").then(sw=>setSiteWorks(Array.isArray(sw)?sw:[]));
       setSelectedDate(item.date || form.date || null);
+      setReportSection(entrySection);
+      setReportFilters({date:"",siteName:"",workerName:"",type:""});
+      setEditingWorkerIndex(null);
       setAddModal(false); setForm(emptyForm); setPayForm(emptyPayForm); setSiteSearch("");
     }
     else if (item.message) window.alert(item.message);
   };;
 
   const openAdd = (site = null, section = "site") => {
+    setEditingWorkerIndex(null);
     setForm(site ? {...emptyForm,siteName:site.customerName,siteId:site._id,interlockType:site.interlockType||"",siteStatus:site.status||"running"} : emptyForm);
     setSiteSearch(site?.customerName || "");
     setWorkerEntry({
@@ -2416,9 +2445,10 @@ function DailyReport({ user, initialEditReport, onInitialEditOpened }) {
   );
 
   const workersForCurrentEntry = () => {
-    const site = mySites.find(s=>s._id===form.siteId);
+    const siteId = workerEntry.siteId || form.siteId;
+    const site = mySites.find(s=>s._id===siteId);
     const selectedNames = site?.selectedWorkers || [];
-    return workers.filter(w=>workerTypeOf(w)==="Site Worker"&&isActiveWorker(w)&&(!form.siteId || selectedNames.includes(w.name)));
+    return workers.filter(w=>workerTypeOf(w)==="Site Worker"&&isActiveWorker(w)&&(!siteId || selectedNames.includes(w.name)));
   };
 
   const normalizeDailyReport = (report = {}) => ({
@@ -2432,11 +2462,12 @@ function DailyReport({ user, initialEditReport, onInitialEditOpened }) {
     workerEntries: (report.workerEntries || []).map(row=>({...row}))
   });
 
-  const openDailyReportView = (report) => {
+  const openDailyReportView = (report, section = "") => {
     if (!report?._id) return;
     markReportsRead(report._id);
     setSelectedSite(null);
     setAddModal(false);
+    setViewSection(section);
     setViewModal(normalizeDailyReport(report));
   };
 
@@ -2446,21 +2477,21 @@ function DailyReport({ user, initialEditReport, onInitialEditOpened }) {
     setSelectedSite(null);
     setViewModal(null);
     setForm(normalizeDailyReport(report));
+    setEditingWorkerIndex(null);
     setSiteSearch(report.siteName || "");
     const editSection = forcedSection || report.entrySection || reportSectionsOf(report)[0] || "site";
     setPayForm(paymentFormForSection(editSection));
-    setWorkerEntry({
-      workerName:"", attendance:"present", dutyArea:"", workDone:"",
-      workCategory:"", workArea:"", unit:"Sqft", rate:"", loadingCharge:"", unloadingCharge:"", salary:"",
-      paymentGiven:"", pending:"", remarks:"", paymentMode:"Cash"
-    });
+    const firstWorker = editSection==="workers" ? report.workerEntries?.[0] : null;
+    setWorkerEntry(firstWorker?{...emptyWorkerEntry,...firstWorker,siteId:firstWorker.siteId||report.siteId||"",siteName:firstWorker.siteName||report.siteName||""}:emptyWorkerEntry);
+    setEditingWorkerIndex(firstWorker?0:null);
     setEntrySection(editSection);
     setAddModal(true);
   };
 
   useEffect(()=>{
     if (!initialEditReport?._id) return;
-    editDailyReport(initialEditReport, initialEditReport.entrySection || initialEditReport.entrySections?.[0] || "");
+    if (initialEditReport.openMode === "view") openDailyReportView(initialEditReport,initialEditReport.requestedSection||"");
+    else editDailyReport(initialEditReport, initialEditReport.requestedSection || initialEditReport.entrySection || initialEditReport.entrySections?.[0] || "");
     onInitialEditOpened?.();
   },[initialEditReport?._id]);
 
@@ -2478,7 +2509,7 @@ function DailyReport({ user, initialEditReport, onInitialEditOpened }) {
 
   const reportActions = (report, section = "") => (
     <div className="grid grid-cols-3 gap-1 w-full sm:w-auto shrink-0">
-      <button type="button" onClick={()=>openDailyReportView(report)} className="bg-white text-gray-700 px-2 py-2 rounded-lg font-bold border border-gray-200 whitespace-nowrap inline-flex items-center justify-center gap-1"><UnreadReportIcon unread={isUnread(report._id)}/>View Report</button>
+      <button type="button" onClick={()=>openDailyReportView(report,section)} className="bg-white text-gray-700 px-2 py-2 rounded-lg font-bold border border-gray-200 whitespace-nowrap inline-flex items-center justify-center gap-1"><UnreadReportIcon unread={isUnread(report._id)}/>View Report</button>
       <button type="button" onClick={()=>editDailyReport(report,section)} className="bg-blue-100 text-blue-800 px-2 py-2 rounded-lg font-bold whitespace-nowrap">Edit Report</button>
       <button type="button" onClick={()=>deleteDailyReport(report)} className="bg-red-100 text-red-700 px-2 py-2 rounded-lg font-bold whitespace-nowrap">Delete Report</button>
     </div>
@@ -2687,6 +2718,7 @@ function DailyReport({ user, initialEditReport, onInitialEditOpened }) {
             </button>
           ))}
         </div>
+        {reportLoadError&&<div role="alert" className="text-sm text-red-700">{reportLoadError}<button type="button" className="ml-3 underline" onClick={async()=>{const rows=await api("GET","/dailyreport");if(Array.isArray(rows)){setReports(rows);setReportLoadError("");}}}>Retry</button></div>}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
           <Input label="Date" type="date" value={reportFilters.date} onChange={e=>setReportFilters(f=>({...f,date:e.target.value}))} />
           <Select label="Site Name" value={reportFilters.siteName} options={reportSiteOptions} onChange={e=>setReportFilters(f=>({...f,siteName:e.target.value}))} />
@@ -2713,7 +2745,7 @@ function DailyReport({ user, initialEditReport, onInitialEditOpened }) {
               <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2">
                 <div className="min-w-0">
                   <div className="font-black text-gray-900">{w.workerName||"Worker"}</div>
-                  <div className="text-gray-500">{w.report.date||"-"} · {w.report.siteName||"No site"} · {w.workCategory||"-"}</div>
+                  <div className="text-gray-500">{w.report.date||"-"} · {w.siteName||"No site"} · {w.workCategory||"-"}</div>
                   <div className="mt-1 grid grid-cols-2 sm:grid-cols-4 gap-1">
                     <span>Area: <b>{w.workArea||0} {w.unit||""}</b></span>
                     <span>Earned: <b>{CURRENCY}{fmt(w.salary||w.amountEarned||0)}</b></span>
@@ -2836,10 +2868,12 @@ function DailyReport({ user, initialEditReport, onInitialEditOpened }) {
 
             {entrySection==="workers"&&<SectionBox title="Worker Details" icon="👷" color="teal">
               <div className="space-y-2">
+                <Select label="Site *" value={workerEntry.siteId||form.siteId||""} options={[{value:"",label:"Select site"},...mySites.map(site=>({value:site._id,label:site.customerName}))]} onChange={e=>{const site=mySites.find(item=>item._id===e.target.value);setWorkerEntry({...workerEntry,siteId:e.target.value,siteName:site?.customerName||"",workerName:""});}} />
                 <div>
                   <label className="block text-xs font-semibold text-gray-600 mb-1">Worker Name</label>
-                  <select value={workerEntry.workerName} onChange={e=>setWorkerEntry({...workerEntry,workerName:e.target.value})} className="w-full border border-gray-200 rounded-xl px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-teal-400 bg-gray-50">
+                  <select value={workerEntry.workerName||""} onChange={e=>setWorkerEntry({...workerEntry,workerName:e.target.value})} className="w-full border border-gray-200 rounded-xl px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-teal-400 bg-gray-50">
                     <option value="">Select worker</option>
+                    {workerEntry.workerName&&!workersForCurrentEntry().some(w=>w.name===workerEntry.workerName)&&<option value={workerEntry.workerName}>{workerEntry.workerName}</option>}
                     {workersForCurrentEntry().map(w=><option key={w._id} value={w.name}>{w.name}</option>)}
                   </select>
                   {form.siteId&&workersForCurrentEntry().length===0&&<div className="text-xs text-red-500 mt-1">No site workers assigned to this site.</div>}
@@ -2902,7 +2936,7 @@ function DailyReport({ user, initialEditReport, onInitialEditOpened }) {
                 )}
 
                 <Input label="Remarks" value={workerEntry.remarks} onChange={e=>setWorkerEntry({...workerEntry,remarks:e.target.value})} placeholder="Optional remarks..." />
-                <button onClick={addWorkerEntry} className="w-full bg-teal-500 text-white py-2.5 rounded-xl text-xs font-bold hover:bg-teal-600">+ Add Worker Entry</button>
+                <button onClick={addWorkerEntry} className="w-full bg-teal-500 text-white py-2.5 rounded-xl text-xs font-bold hover:bg-teal-600">{editingWorkerIndex===null?"+ Add Worker Entry":"Update Worker Entry"}</button>
               </div>
               {(form.workerEntries||[]).map((w,i)=>(
                 <div key={i} className="bg-white rounded-xl p-3 border border-teal-200 text-xs mt-2 space-y-1">
@@ -2910,7 +2944,8 @@ function DailyReport({ user, initialEditReport, onInitialEditOpened }) {
                     <span className="font-black text-sm text-gray-800">{w.workerName}</span>
                     <div className="flex items-center gap-1">
                       <Badge color={w.attendance==="present"?"green":"red"}>{w.attendance}</Badge>
-                      <button onClick={()=>setForm(f=>({...f,workerEntries:f.workerEntries.filter((_,j)=>j!==i)}))} className="text-red-500 font-bold text-base hover:text-red-700 ml-2">×</button>
+                      <button type="button" onClick={()=>editWorkerRow(i)} className="bg-blue-50 text-blue-700 px-3 py-1.5 rounded-lg font-bold">Edit Entry</button>
+                      <button aria-label="Remove worker entry" onClick={()=>{setForm(f=>({...f,workerEntries:f.workerEntries.filter((_,j)=>j!==i)}));setEditingWorkerIndex(null);setWorkerEntry(emptyWorkerEntry);}} className="text-red-500 font-bold text-base hover:text-red-700 ml-2">×</button>
                     </div>
                   </div>
                   <div className="grid grid-cols-2 gap-2 text-gray-600">
@@ -3009,14 +3044,14 @@ function DailyReport({ user, initialEditReport, onInitialEditOpened }) {
               {(form.payments||[]).filter(isOfficeCash).map((p,i)=><div key={i} className="flex items-center justify-between bg-white rounded-xl px-3 py-2 border border-blue-200 text-xs mt-1"><div><span className="font-bold">{p.type}</span><div className="text-gray-400">{p.receivedFrom||"Office"} - {p.mode}</div></div><div className="flex items-center gap-2"><span className={`font-black ${isOfficeCashReceived(p)?"text-green-700":"text-red-600"}`}>{CURRENCY}{fmt(p.amount)}</span><button onClick={()=>setForm(f=>({...f,payments:f.payments.filter(item=>item!==p)}))} className="text-red-400 font-black">x</button></div></div>)}
             </SectionBox>}
 
-            <button onClick={save} className="w-full bg-amber-500 text-white py-3 rounded-xl font-bold hover:bg-amber-600">{form._id?"Resubmit Daily Report":`Submit ${entrySection==="site"?"Site":entrySection==="workers"?"Workers":entrySection==="expenses"?"Expenses":"Office"} Entry`}</button>
+            <button disabled={savingReport} onClick={save} className="w-full bg-amber-500 disabled:opacity-50 text-white py-3 rounded-xl font-bold hover:bg-amber-600">{savingReport?"Saving...":form._id?"Resubmit Daily Report":`Submit ${entrySection==="site"?"Site":entrySection==="workers"?"Workers":entrySection==="expenses"?"Expenses":"Office"} Entry`}</button>
           </div>
         </Modal>
       )}
       {viewModal&&(
         <Modal title={`${viewModal.siteName} — ${viewModal.date}`} onClose={()=>setViewModal(null)}>
           <div className="space-y-3">
-            <div className="flex items-center justify-between gap-2"><div className="text-xs text-gray-400">By: {viewModal.addedBy}</div><div className="flex gap-2"><button onClick={()=>editDailyReport(viewModal)} className="bg-blue-50 text-blue-700 px-3 py-1.5 rounded-xl text-xs font-bold hover:bg-blue-100">Edit & Resubmit</button><button onClick={()=>deleteDailyReport(viewModal)} className="bg-red-50 text-red-600 px-3 py-1.5 rounded-xl text-xs font-bold hover:bg-red-100">Delete</button></div></div>
+            <div className="flex items-center justify-between gap-2"><div className="text-xs text-gray-400">By: {viewModal.addedBy}</div><div className="flex gap-2"><button onClick={()=>editDailyReport(viewModal,viewSection)} className="bg-blue-50 text-blue-700 px-3 py-1.5 rounded-xl text-xs font-bold hover:bg-blue-100">Edit & Resubmit</button><button onClick={()=>deleteDailyReport(viewModal)} className="bg-red-50 text-red-600 px-3 py-1.5 rounded-xl text-xs font-bold hover:bg-red-100">Delete</button></div></div>
             <div className="grid grid-cols-3 gap-2 text-xs">
               <div className="bg-teal-50 rounded-xl p-2 text-center"><div className="font-black text-teal-700">{viewModal.completedToday||0} sqft</div><div className="text-gray-400">Done</div></div>
               <div className="bg-blue-50 rounded-xl p-2 text-center"><div className="font-black text-blue-700">{CURRENCY}{fmt(viewModal.totalReceived||0)}</div><div className="text-gray-400">Received</div></div>
@@ -3474,7 +3509,7 @@ function Reports({ production, sales, stock, raw, siteWorks }) {
   // Worker Report
   if (selectedWorker) {
     const workerReports = dailyReports.filter(r=>(r.workerEntries||[]).some(w=>w.workerName===selectedWorker.name)).filter(filterByDate);
-    const allEntries = workerReports.flatMap(r=>(r.workerEntries||[]).filter(w=>w.workerName===selectedWorker.name).map(w=>({...w,date:r.date,siteName:r.siteName})));
+    const allEntries = workerReports.flatMap(r=>(r.workerEntries||[]).filter(w=>w.workerName===selectedWorker.name).map(w=>({...w,date:r.date,siteName:w.siteName||r.siteName})));
     const totalDays = allEntries.filter(e=>e.attendance==="present").length;
     const totalPaid = allEntries.reduce((a,e)=>a+(+(e.paymentGiven||0)),0);
     const totalPending = allEntries.reduce((a,e)=>a+(+(e.pending||0)),0);
@@ -3915,6 +3950,7 @@ function Suppliers({ user }) {
 // ─── PURCHASES ────────────────────────────────────────────────────────────────
 function Purchases({ user }) {
   const [purchases, setPurchases] = useState([]);
+  const [rawMaterials, setRawMaterials] = useState([]);
   const [supplierMaster, setSupplierMaster] = useState([]);
   const [loading, setLoading] = useState(true);
   const [modal, setModal] = useState(false);
@@ -3931,9 +3967,10 @@ function Purchases({ user }) {
   const [form, setForm] = useState(emptyForm);
 
   useEffect(()=>{
-    Promise.all([api("GET","/purchases"), api("GET","/suppliers")]).then(([p,s])=>{
+    Promise.all([api("GET","/purchases"), api("GET","/suppliers"), api("GET","/raw"), api("GET","/masterdata/materials")]).then(([p,s,r,m])=>{
       setPurchases(Array.isArray(p)?p:[]);
       setSupplierMaster(Array.isArray(s)?s:[]);
+      setRawMaterials([...(Array.isArray(m)?m:[]),...(Array.isArray(r)?r:[])]);
       setLoading(false);
     });
   },[]);
@@ -4194,8 +4231,8 @@ function Purchases({ user }) {
             )}
           </SectionBox>
           <SectionBox title="Item" icon="📦" color="amber">
-            <Input label="Item / Material Name *" value={form.itemName} onChange={e => setForm({ ...form, itemName: e.target.value })} />
-            <Select label="Type" value={form.itemType} options={[{value:"Material",label:"Material"},"Equipment","Spare Part","Fuel",{value:"Other",label:"Other (custom item)"}]} onChange={e => setForm({ ...form, itemType: e.target.value })} />
+            <Select label="Type" value={form.itemType} options={["Material","Equipment","Spare Part","Fuel","Other"]} onChange={e => setForm({ ...form, itemType: e.target.value })} />
+            {form.itemType==="Material"?<div><label className="block text-xs font-semibold text-gray-600 mb-1">Raw Material *</label><input list="purchase-raw-materials" value={form.itemName} onChange={e=>{const material=rawMaterials.find(item=>item.name===e.target.value);setForm({...form,itemName:e.target.value,...(material?.unit?{unit:material.unit}:{})});}} placeholder="Select or type material" className="w-full border border-gray-200 rounded-xl px-3 py-2.5 text-sm"/><datalist id="purchase-raw-materials">{[...new Set(rawMaterials.map(item=>item.name).filter(Boolean))].map(name=><option key={name} value={name}/>)}</datalist></div>:<Input label="Item / Material Name *" value={form.itemName} onChange={e => setForm({ ...form, itemName: e.target.value })} />}
             <div className="grid grid-cols-2 gap-2">
               <Input label="Qty" type="number" value={form.quantity} onChange={e => setForm({ ...form, quantity: e.target.value, totalAmount: String(+e.target.value * (+(form.unitPrice) || 0)) })} />
               <Select label="Unit" value={form.unit} options={["nos","kg","ton","litre","bag","m","sqft","sqm","load"]} onChange={e => setForm({ ...form, unit: e.target.value })} />
@@ -4255,7 +4292,7 @@ function ProductionSite({ user, setStock }) {
     date: today(), shift: "", workerId: "", workerName: "", itemId: "", itemName: "",
     productType: "interlock", category: "", shape: "", color: "", size: "", thickness: "", sqftPerPiece: "", sqftQty: "", unitType: "piece", producedQty: "", unit: "piece",
     productionUnit: "unit", boxQty: "", boxCount: "",
-    productionRate: "", paymentGiven: "", remarks: "",
+    productionRate: "", loadingCharge: "", unloadingCharge: "", paymentGiven: "", remarks: "",
   };
   const [form, setForm] = useState(emptyForm);
 
@@ -4291,7 +4328,7 @@ function ProductionSite({ user, setStock }) {
   const isHollowProduction = () => form.productType === "hollowbrick";
   const calcProducedQty = () => isHollowProduction() && form.productionUnit === "box" ? ((+(form.boxQty || 0)) * (+(form.boxCount || 0))) : +(form.producedQty || 0);
   const calcRateQty = () => isHollowProduction() && form.productionUnit === "box" ? +(form.boxQty || 0) : calcProducedQty();
-  const calcTotal = () => calcRateQty() * +(form.productionRate || 0);
+  const calcTotal = () => (calcRateQty() * +(form.productionRate || 0)) + +(form.loadingCharge || 0) + +(form.unloadingCharge || 0);
   const calcProductionSqft = () => isHollowProduction() ? 0 : (+(form.sqftQty || 0) || ((+(form.producedQty || 0)) * (+(form.sqftPerPiece || 0))));
   const calcPending = () => Math.max(0, calcTotal() - +(form.paymentGiven || 0));
   const productionQtyText = (entry) => entry?.productType === "hollowbrick" && entry?.productionUnit === "box"
@@ -4342,8 +4379,8 @@ function ProductionSite({ user, setStock }) {
         sqftPerPiece: +(form.sqftPerPiece || 0),
         sqftQty: isHollowProduction() ? 0 : calcProductionSqft(),
         productionRate: +form.productionRate,
-        loadingCharge: 0,
-        unloadingCharge: 0,
+        loadingCharge: +(form.loadingCharge || 0),
+        unloadingCharge: +(form.unloadingCharge || 0),
         paymentGiven: +(form.paymentGiven || 0),
         addedBy: form.addedBy || user.name,
         ...(audit || {}),
@@ -4385,6 +4422,8 @@ function ProductionSite({ user, setStock }) {
       sqftPerPiece: String(entry.sqftPerPiece || ""),
       sqftQty: String(entry.sqftQty || ""),
       productionRate: String(entry.productionRate || ""),
+      loadingCharge: String(entry.loadingCharge || ""),
+      unloadingCharge: String(entry.unloadingCharge || ""),
       paymentGiven: String(entry.paymentGiven || ""),
       remarks: entry.remarks || "",
     });
@@ -4468,6 +4507,7 @@ function ProductionSite({ user, setStock }) {
                     <div className="font-black">{e.workerName} · {e.itemName}</div>
                     <div className="text-xs text-gray-400">📅 {e.date}{e.shift ? ` · ${e.shift}` : ""}{e.color ? ` · ${e.color}` : ""}</div>
                     <div className="text-sm text-gray-600">{productionQtyText(e)} x {productionRateLabel(e)}</div>
+                    {((+(e.loadingCharge)||0) > 0 || (+(e.unloadingCharge)||0) > 0) && <div className="text-xs text-gray-500">Loading {CURRENCY}{fmt(e.loadingCharge || 0)} | Unloading {CURRENCY}{fmt(e.unloadingCharge || 0)}</div>}
                   </div>
                   <div className="text-right">
                     <div className="font-black text-green-700">{CURRENCY}{fmt(+(e.totalAmount) || 0)}</div>
@@ -4648,11 +4688,15 @@ function ProductionSite({ user, setStock }) {
                 }} placeholder="0" />}
                 {!isHollowProduction()&&<Input label="Total Sqft" type="number" value={calcProductionSqft()} readOnly />}
                 <Input label={`Rate per ${isHollowProduction() && form.productionUnit === "box" ? "Box" : "Unit"} (${CURRENCY}) *`} type="number" step="any" value={form.productionRate} onChange={e => setForm({ ...form, productionRate: e.target.value })} placeholder={isHollowProduction() && form.productionUnit === "box" ? "Rate per box" : "Rate per unit"} />
+                <Input label={`Loading Charge (${CURRENCY})`} type="number" step="any" value={form.loadingCharge} onChange={e => setForm({ ...form, loadingCharge: e.target.value })} placeholder="0" />
+                <Input label={`Unloading Charge (${CURRENCY})`} type="number" step="any" value={form.unloadingCharge} onChange={e => setForm({ ...form, unloadingCharge: e.target.value })} placeholder="0" />
                 <Input label={`Payment Given (${CURRENCY})`} type="number" step="any" value={form.paymentGiven} onChange={e => setForm({ ...form, paymentGiven: e.target.value })} placeholder="0" />
               </div>
               {+(form.producedQty) > 0 && +(form.productionRate) > 0 && (
                 <div className="bg-gray-50 rounded-xl p-2 text-xs text-gray-600 text-center">
                   {isHollowProduction() && form.productionUnit === "box" ? `${fmt(form.boxQty)} box x ${fmt(form.boxCount)} = ${fmt(calcProducedQty())} pieces` : `${form.producedQty} ${form.unit} / ${fmt(calcProductionSqft())} sqft`} x {CURRENCY}{form.productionRate}
+                  {+(form.loadingCharge || 0) > 0 ? ` + Loading ${CURRENCY}${fmt(form.loadingCharge)}` : ""}
+                  {+(form.unloadingCharge || 0) > 0 ? ` + Unloading ${CURRENCY}${fmt(form.unloadingCharge)}` : ""}
                   {" = "}<b className="text-green-700">{CURRENCY}{fmt(calcTotal())}</b>
                 </div>
               )}
@@ -4882,6 +4926,56 @@ function AttendanceReports({ user }) {
     </>}
     {tab==="daily"&&<><div className="bg-white rounded-xl border p-4 max-w-xs"><Input label="Ledger Date" type="date" value={dailyDate} onChange={e=>setDailyDate(e.target.value)}/></div>{filterPanel}<div className="grid grid-cols-3 gap-3"><StatCard label="Total" value={dailyRows.length} icon="N" color="blue"/><StatCard label="Present" value={dailyPresent} icon="P" color="green"/><StatCard label="Absent" value={dailyAbsent} icon="A" color="red"/></div>{dailyRows.length===0?<EmptyState icon="ATT" text="No attendance records for this date"/>:<div className="bg-white rounded-xl border shadow-sm overflow-x-auto"><table className="w-full text-xs"><thead><tr className="bg-gray-50 text-gray-500"><th className="p-2 text-left">Date</th><th className="p-2 text-left">Name</th><th className="p-2 text-left">Designation</th><th className="p-2 text-left">Status</th><th className="p-2 text-left">Recorded By</th><th className="p-2 text-left">Entry Time</th></tr></thead><tbody>{dailyRows.map((row,index)=><tr key={`${row.personType}-${row.personId}-${index}`} className="border-t"><td className="p-2">{row.date}</td><td className="p-2 font-bold">{row.personName}</td><td className="p-2">{row.designation}</td><td className={`p-2 font-bold capitalize ${row.status==="present"?"text-green-700":"text-red-600"}`}>{row.status}</td><td className="p-2">{row.recordedBy}</td><td className="p-2">{formatDateTime(row.entryTime)}</td></tr>)}</tbody></table></div>}</>}
     {tab==="monthly"&&<><div className="bg-white rounded-xl border p-4 max-w-xs"><Input label="Ledger Month" type="month" value={month} onChange={e=>setMonth(e.target.value)}/></div>{filterPanel}<div className="grid grid-cols-2 gap-3"><StatCard label="Employees" value={monthlyRows.length} icon="N" color="blue"/><StatCard label="Working Dates" value={monthlyRecords.length} icon="D" color="violet"/></div>{monthlyRows.length===0?<EmptyState icon="ATT" text="No attendance records for this month"/>:<div className="bg-white rounded-xl border shadow-sm overflow-x-auto"><table className="w-full text-xs"><thead><tr className="bg-gray-50 text-gray-500"><th className="p-2 text-left">Name</th><th className="p-2 text-left">Designation</th><th className="p-2 text-center">Present</th><th className="p-2 text-center">Absent</th><th className="p-2 text-center">Total Marked Days</th></tr></thead><tbody>{monthlyRows.map(row=><tr key={`${row.personType}-${row.personId||row.personName}`} className="border-t"><td className="p-2 font-bold">{row.personName}</td><td className="p-2">{row.designation}</td><td className="p-2 text-center font-black text-green-700">{row.present}</td><td className="p-2 text-center font-black text-red-600">{row.absent}</td><td className="p-2 text-center font-black">{row.total}</td></tr>)}</tbody></table></div>}</>}
+  </div>;
+}
+
+function SubmittedPlans({ user }) {
+  const [rows, setRows] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [selected, setSelected] = useState(null);
+  const [filters, setFilters] = useState({type:"all",supervisor:"",from:"",to:"",search:""});
+  const load = async () => {
+    setLoading(true);
+    setError("");
+    const [sites,current,archive] = await Promise.all([
+      api("GET","/sitework"),api("GET","/workplan"),
+      api("GET",`/workplan?archive=true&role=${encodeURIComponent(user.role)}`),
+    ]);
+    if (![sites,current,archive].every(Array.isArray)) {
+      setError("Unable to load all plans. Please retry.");
+      setLoading(false);
+      return;
+    }
+    const plans = [...new Map([...current,...archive].map(plan=>[plan._id,plan])).values()];
+    setRows([
+      ...sites.filter(site=>["pending","planned"].includes(String(site.status||"").toLowerCase())).map(site=>({key:`site-${site._id}`,kind:"site",name:site.customerName||"Unnamed site",date:String(site.startDate||"").slice(0,10),supervisor:site.addedBy||"",status:"Planned",record:site})),
+      ...plans.map(plan=>({key:`plan-${plan._id}`,kind:"work",name:plan.siteName||plan.site||"Unnamed site",date:String(plan.date||plan.fromDate||"").slice(0,10),supervisor:plan.supervisor||plan.addedBy||"",status:plan.status||"Planned",record:plan})),
+    ].sort((a,b)=>b.date.localeCompare(a.date)||String(b.record.createdAt||"").localeCompare(String(a.record.createdAt||""))));
+    setLoading(false);
+  };
+  useEffect(()=>{load();},[user.role]);
+  const norm = value=>String(value||"").trim().toLowerCase();
+  const supervisors = [...new Set(rows.flatMap(row=>[row.supervisor,row.record.addedBy]).filter(Boolean))].sort((a,b)=>a.localeCompare(b));
+  const invalidRange = filters.from&&filters.to&&filters.from>filters.to;
+  const filtered = rows.filter(row=>!invalidRange&&(filters.type==="all"||row.kind===filters.type)&&(!filters.supervisor||[row.supervisor,row.record.addedBy].some(name=>norm(name)===norm(filters.supervisor)))&&(!filters.from||row.date>=filters.from)&&(!filters.to||(row.date&&row.date<=filters.to))&&(!filters.search||norm(`${row.name} ${row.record.siteLocation||""} ${row.record.plannedWork||row.record.task||""}`).includes(norm(filters.search))));
+  return <div className="space-y-4">
+    <div className="flex items-center justify-between gap-3"><h2 className="text-xl font-black">Plans</h2><button type="button" onClick={load} disabled={loading} title="Refresh plans" aria-label="Refresh plans" className="h-10 w-10 shrink-0 rounded-lg border bg-white inline-flex items-center justify-center disabled:opacity-50"><RefreshCw size={18}/></button></div>
+    <div className="flex flex-wrap gap-2" role="tablist" aria-label="Plan type">{[{value:"all",label:"All Plans"},{value:"site",label:"Planned Sites"},{value:"work",label:"Work Plans"}].map(tab=><button key={tab.value} role="tab" aria-selected={filters.type===tab.value} type="button" onClick={()=>setFilters({...filters,type:tab.value})} className={`rounded-lg border px-3 py-2 text-sm font-bold ${filters.type===tab.value?"bg-blue-600 text-white border-blue-600":"bg-white text-gray-600"}`}>{tab.label}</button>)}</div>
+    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+      <Select label="Supervisor" value={filters.supervisor} options={[{value:"",label:"All Supervisors"},...supervisors.map(name=>({value:name,label:name}))]} onChange={e=>setFilters({...filters,supervisor:e.target.value})}/>
+      <Input label="From Date" type="date" value={filters.from} onChange={e=>setFilters({...filters,from:e.target.value})}/>
+      <Input label="To Date" type="date" value={filters.to} onChange={e=>setFilters({...filters,to:e.target.value})}/>
+      <Input label="Site / Work" value={filters.search} onChange={e=>setFilters({...filters,search:e.target.value})} placeholder="Search site or work"/>
+    </div>
+    <div className="flex items-center justify-between gap-2"><div className="text-xs font-bold text-gray-500">{filtered.length} plan(s)</div><button type="button" title="Clear filters" aria-label="Clear filters" onClick={()=>setFilters({type:"all",supervisor:"",from:"",to:"",search:""})} className="h-9 w-9 rounded-lg border bg-white inline-flex items-center justify-center"><FilterX size={17}/></button></div>
+    {invalidRange&&<div role="alert" className="text-sm text-red-600">From Date must be on or before To Date.</div>}
+    {error&&<div role="alert" className="text-sm text-red-600">{error}</div>}
+    {loading?<Loader/>:!error&&<div className="overflow-x-auto border rounded-lg bg-white"><table className="w-full text-xs"><thead><tr className="bg-gray-50 text-left"><th className="p-3 whitespace-nowrap">Plan Date</th><th className="p-3">Site</th><th className="p-3">Type</th><th className="p-3">Supervisor</th><th className="p-3">Status</th><th className="p-3">Submitted By</th><th className="p-3">Details</th></tr></thead><tbody>{filtered.map(row=><tr key={row.key} className="border-t"><td className="p-3 whitespace-nowrap">{row.date||"-"}</td><td className="p-3 font-bold min-w-[140px]">{row.name}</td><td className="p-3">{row.kind==="site"?"Planned Site":"Work Plan"}</td><td className="p-3">{row.supervisor||"-"}</td><td className="p-3">{row.status}{row.record.archived&&<span className="block text-gray-400">Archived</span>}</td><td className="p-3">{row.record.addedBy||"-"}</td><td className="p-3"><button type="button" onClick={()=>setSelected(row)} className="inline-flex items-center gap-1 rounded-lg border px-3 py-2 font-bold text-blue-700"><FileSearch size={15}/>Open</button></td></tr>)}{!filtered.length&&<tr><td colSpan={7} className="p-8 text-center text-gray-500">No matching plans</td></tr>}</tbody></table></div>}
+    {selected&&<Modal title={`${selected.kind==="site"?"Planned Site":"Work Plan"} - ${selected.name}`} onClose={()=>setSelected(null)} wide>
+      <div className="space-y-3"><div className="text-xs text-gray-500">Submitted by {selected.record.addedBy||"-"}{selected.record.createdAt?` · ${new Date(selected.record.createdAt).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})}`:""}</div>
+      {selected.kind==="site"?<SiteWorkDetailsPanel site={selected.record}/>:<dl className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">{[["Site",selected.name],["Plan Date",selected.date],["From Date",selected.record.fromDate],["To Date",selected.record.toDate],["Supervisor",selected.supervisor],["Status",selected.status],["Planned Work",selected.record.plannedWork||selected.record.task],["Workers",selected.record.workersAllocated||selected.record.workers],["Materials",selected.record.materialsNeeded||selected.record.materials],["Estimated Cost",`${CURRENCY}${fmt(selected.record.estimatedCost)}`],["Payment Plan",selected.record.paymentPlan],["Notes",selected.record.notes||selected.record.note]].map(([label,value])=><div key={label} className="min-w-0"><dt className="text-xs font-bold text-gray-500">{label}</dt><dd className="mt-1 whitespace-pre-wrap break-words">{value||"-"}</dd></div>)}</dl>}</div>
+    </Modal>}
   </div>;
 }
 
@@ -5176,8 +5270,8 @@ function Sales({ sales, setSales, stock, setStock, user, branding = COMPANY }) {
   const [modal, setModal] = useState(false);
   const [editSale, setEditSale] = useState(null);
   const [interlockTypes, setInterlockTypes] = useState([]);
-  const [workers, setWorkers] = useState([]);
   const [customerMaster, setCustomerMaster] = useState([]);
+  const [salesWorkers, setSalesWorkers] = useState([]);
   const [customerMode, setCustomerMode] = useState("existing");
   const [selectedCustomerId, setSelectedCustomerId] = useState("");
   const [saveToMaster, setSaveToMaster] = useState(true);
@@ -5203,18 +5297,9 @@ function Sales({ sales, setSales, stock, setStock, user, branding = COMPANY }) {
       const hollow = Array.isArray(h) ? h.map(x => ({ ...x, productType: "hollowbrick" })) : [];
       setInterlockTypes([...interlocks, ...hollow]);
       setCustomerMaster(Array.isArray(c) ? c : []);
-      setWorkers((Array.isArray(w) ? w : []).filter(worker => String(worker.status || "Active").toLowerCase() !== "inactive"));
+      setSalesWorkers(Array.isArray(w) ? w.filter(x => !x.status || x.status === "Active") : []);
     });
   }, []);
-
-  const updateSaleWorkerCharge = (operation, changes) => setForm(current => {
-    const entries = current.workerCharges || [];
-    const existing = entries.find(entry => entry.operation === operation) || { operation, workerId: "", rate: "" };
-    const nextEntry = { ...existing, ...changes };
-    const workerCharges = entries.filter(entry => entry.operation !== operation);
-    if (nextEntry.enabled) workerCharges.push(nextEntry);
-    return { ...current, workerCharges };
-  });
 
   const isHollow = (sale = form) => sale?.productType === "hollowbrick";
   const isOther = (sale = form) => sale?.productType === "other";
@@ -5330,21 +5415,18 @@ function Sales({ sales, setSales, stock, setStock, user, branding = COMPANY }) {
     if (!mobile || mobile.length < 10) { setSaveError("Mobile number is required (10 digits)"); return; }
     if (!form.customer) { setSaveError("Customer name is required"); return; }
     if (!form.product) { setSaveError("Select a product"); return; }
-    const selectedWorkerCharges = (form.workerCharges || []).filter(entry => entry.enabled);
-    if (selectedWorkerCharges.some(entry => !entry.workerId || +(entry.rate || 0) <= 0)) {
-      setSaveError("Select a worker and enter a charge per unit for each selected loading/unloading task");
-      return;
-    }
+    const workerCharges = (form.workerCharges || []).filter(x => x.enabled).map(x => ({ operation: x.operation, workerId: x.workerId, rate: +(x.rate || 0) }));
+    if (workerCharges.some(x => !x.workerId || x.rate <= 0)) { setSaveError("Choose an employee and enter a charge per unit for each selected loading/unloading task"); return; }
     const total = calcTotal();
     const amountPaid = +(form.amountPaid || 0);
     const payload = {
       ...form, mobileNumber: mobile, total, discount: +(form.discount || 0),
+      workerCharges,
       taxableAmount: calcTaxable(), sqftPerPiece: isHollow() ? 0 : +(form.sqftPerPiece || 0), sqftQty: hasSqftSale() ? calcSqftQty() : 0, cgstPercent: +(form.cgstPercent || 0), sgstPercent: +(form.sgstPercent || 0),
       cgstAmount: calcCgst(), sgstAmount: calcSgst(),
       amountPaid, amountPending: Math.max(0, total - amountPaid),
       quantity: +form.quantity, price: +form.price, addedBy: user.name,
       saveToCustomerMaster: customerMode === "new" ? saveToMaster : true,
-      workerCharges: (form.workerCharges || []).filter(entry => entry.enabled).map(({ operation, workerId, rate }) => ({ operation, workerId, rate: +(rate || 0) })),
     };
     const audit = editSale ? requestAuditReason("edit", "sale report", user) : null;
     if (editSale && !audit) return;
@@ -5393,7 +5475,7 @@ function Sales({ sales, setSales, stock, setStock, user, branding = COMPANY }) {
       amountPaid: String(sale.amountPaid ?? ""),
       cgstPercent: String(sale.cgstPercent ?? ""),
       sgstPercent: String(sale.sgstPercent ?? ""),
-      workerCharges: (sale.workerCharges || []).map(entry => ({ ...entry, enabled: true, rate: String(entry.rate ?? "") })),
+      workerCharges: (sale.workerCharges || []).map(x => ({ ...x, enabled: true, rate: String(x.rate ?? "") })),
     });
     setCustomerMode("new");
     setSelectedCustomerId("");
@@ -5582,6 +5664,7 @@ function Sales({ sales, setSales, stock, setStock, user, branding = COMPANY }) {
         <h2 className="text-xl font-black text-gray-900">💰 Sales</h2>
         <button onClick={() => { setEditSale(null); setForm(emptyForm); setSelectedCustomerId(""); setModal(true); setSaveError(""); setCustomerPreview(null); setCustomerMode("existing"); setSaveToMaster(true); }} className="bg-amber-500 text-white px-4 py-2 rounded-xl text-sm font-bold hover:bg-amber-600 shadow">+ Sale</button>
       </div>
+
       {/* Quick Search */}
       <div className="bg-white rounded-2xl border shadow-sm p-3">
         <div className="flex gap-2">
@@ -5891,27 +5974,28 @@ function Sales({ sales, setSales, stock, setStock, user, branding = COMPANY }) {
               </>}
               <Input label={`Rate (${CURRENCY})`} type="number" value={form.price} onChange={e => setForm({ ...form, price: e.target.value })} placeholder="0" />
             </div>
-            <div className="rounded-xl border border-violet-200 bg-violet-50 p-3 space-y-3">
-              <div>
-                <div className="text-sm font-black text-violet-900">Loading / Unloading Worker Earnings</div>
-                <div className="text-xs text-violet-700">Optional. Recorded in the worker ledger only; not included on the customer bill.</div>
-              </div>
-              {[{ operation: "load", label: "Loading" }, { operation: "unload", label: "Unloading" }].map(({ operation, label }) => {
-                const charge = (form.workerCharges || []).find(entry => entry.operation === operation);
-                const earning = (+(form.quantity || 0)) * (+(charge?.rate || 0));
-                return <div key={operation} className="rounded-lg border border-violet-100 bg-white p-3 space-y-2">
-                  <label className="flex items-center gap-2 text-sm font-bold text-slate-800">
-                    <input type="checkbox" checked={!!charge?.enabled} onChange={e => updateSaleWorkerCharge(operation, { enabled: e.target.checked })} />
-                    Add {label} charge
-                  </label>
-                  {charge?.enabled && <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 items-end">
-                    <Select label={`${label} Worker`} value={charge.workerId || ""} options={[{ value: "", label: "Select worker" }, ...workers.map(worker => ({ value: String(worker._id), label: `${worker.name} (${workerTypeOf(worker)})` }))]} onChange={e => updateSaleWorkerCharge(operation, { workerId: e.target.value })} />
-                    <Input label={`Charge per ${form.unit || "unit"} (${CURRENCY})`} type="number" min="0" step="any" value={charge.rate || ""} onChange={e => updateSaleWorkerCharge(operation, { rate: e.target.value })} placeholder="0" />
-                    <div className="rounded-lg bg-violet-50 px-3 py-2.5 text-sm"><div className="text-xs text-violet-600">Worker earning</div><b className="text-violet-900">{CURRENCY}{fmt(earning)}</b><span className="ml-1 text-xs text-slate-500">({fmt(form.quantity || 0)} × {CURRENCY}{fmt(charge.rate || 0)})</span></div>
-                  </div>}
+            <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 space-y-3">
+              <div className="text-sm font-bold text-amber-900">Loading & Unloading Worker Earnings</div>
+              <div className="text-xs text-amber-800">Optional. Earnings are added to the selected workers' ledger and are not included on the sales bill.</div>
+              {[{ operation: "load", label: "Loading" }, { operation: "unload", label: "Unloading" }].map(task => {
+                const assignment = (form.workerCharges || []).find(x => x.operation === task.operation) || { operation: task.operation, enabled: false, workerId: "", rate: "" };
+                const earning = (+form.quantity || 0) * (+assignment.rate || 0);
+                return <div key={task.operation} className="grid grid-cols-1 sm:grid-cols-[auto_1fr_1fr_auto] gap-2 items-end">
+                  <label className="flex items-center gap-2 text-sm font-semibold text-gray-700 pb-2"><input type="checkbox" checked={!!assignment.enabled} onChange={e => {
+                    const next = (form.workerCharges || []).filter(x => x.operation !== task.operation);
+                    setForm({ ...form, workerCharges: e.target.checked ? [...next, { ...assignment, enabled: true }] : next });
+                  }} />{task.label}</label>
+                  <Select label="Employee" value={assignment.workerId} options={[{ value: "", label: "Select employee" }, ...salesWorkers.map(w => ({ value: w._id, label: w.name }))]} disabled={!assignment.enabled} onChange={e => {
+                    const next = (form.workerCharges || []).filter(x => x.operation !== task.operation);
+                    setForm({ ...form, workerCharges: [...next, { ...assignment, workerId: e.target.value }] });
+                  }} />
+                  <Input label={`Charge per unit (${CURRENCY})`} type="number" min="0" step="any" value={assignment.rate} disabled={!assignment.enabled} onChange={e => {
+                    const next = (form.workerCharges || []).filter(x => x.operation !== task.operation);
+                    setForm({ ...form, workerCharges: [...next, { ...assignment, rate: e.target.value }] });
+                  }} placeholder="0" />
+                  <div className="pb-2 text-xs text-gray-600">Earning: <b>{CURRENCY}{fmt(earning)}</b></div>
                 </div>;
               })}
-              {workers.length === 0 && <div className="text-xs font-semibold text-amber-800">No active workers found. Add workers before assigning these charges.</div>}
             </div>
             <Input label={`Discount (${CURRENCY})`} type="number" value={form.discount} onChange={e => setForm({ ...form, discount: e.target.value })} placeholder="0" />
             <div className="bg-blue-50 border border-blue-200 rounded-xl p-3 space-y-2">
@@ -6200,7 +6284,7 @@ function AdminSiteReport({ user, onEditReport }) {
     const dailySiteReceived = supervisorSitePayments.reduce((a,p)=>a+(+(p.amount)||0),0);
     const siteWorkPayments = directSitePaymentRows(selectedSite, dailySiteReceived);
     const paymentHistory = [...siteWorkPayments, ...supervisorSitePayments].sort((a,b)=>(b.date||"").localeCompare(a.date||""));
-    const allWorkerDetails = siteReportDocs.flatMap(r=>(r.workerEntries||[]).map(w=>({...w,date:r.date,siteName:r.siteName})));
+    const allWorkerDetails = siteReportDocs.flatMap(r=>(r.workerEntries||[]).map(w=>({...w,date:r.date,siteName:w.siteName||r.siteName})));
     // Also get worker entry payments (salary paid via worker section)
     const allWorkerEntryPayments = siteReportDocs.flatMap(r=>(r.workerEntries||[]).filter(w=>+(w.paymentGiven||0)>0).map(w=>({type:"Worker Payment",workerName:w.workerName,paidTo:w.workerName,amount:+(w.paymentGiven||0),mode:"Cash",date:r.date,remarks:w.remarks||"",fromWorkerEntry:true})));
     const allWorkerPayments = allWorkerEntryPayments;
@@ -6452,7 +6536,7 @@ function AdminSiteReport({ user, onEditReport }) {
 }
 
 // ─── WORKER REPORTS (Production / Site / Overall) ───────────────────────────
-function AdminWorkerReport({ user, initialTab }) {
+function AdminWorkerReport({ user, initialTab, onOpenReport }) {
   const [workers, setWorkers] = useState([]);
   const [siteWorks, setSiteWorks] = useState([]);
   const [dailyReports, setDailyReports] = useState([]);
@@ -6812,6 +6896,10 @@ function AdminWorkerReport({ user, initialTab }) {
                 <button key={sub.id} onClick={() => { setSiteSubTab(sub.id); setSelectedSite(null); }} className={`flex-1 py-1.5 rounded-lg text-xs font-bold transition-all ${siteSubTab === sub.id ? "bg-white text-gray-900 shadow-sm" : "text-gray-500 hover:text-gray-900"}`}>{sub.label}</button>
               ))}
             </div>
+            {onOpenReport&&<section className="space-y-2 border-t border-gray-200 py-3">
+              <h4 className="text-sm font-bold">Submitted Worker Reports</h4>
+              {dailyReports.filter(doc=>(!isSupervisorLedger||String(doc.addedBy||"").trim().toLowerCase()===String(user.name||"").trim().toLowerCase()||permittedSiteWorks.some(site=>doc.siteId===site._id||doc.siteName===site.customerName||(doc.workerEntries||[]).some(row=>row.siteId===site._id)))&&(doc.workerEntries||[]).some(row=>row.workerName===selectedWorker)).map(doc=><div key={doc._id} className="flex flex-wrap items-center justify-between gap-2 border-b py-2 text-xs"><span><b>{doc.date}</b> · {[...new Set((doc.workerEntries||[]).filter(row=>row.workerName===selectedWorker).map(row=>row.siteName||doc.siteName).filter(Boolean))].join(", ")||"No site"}</span><div className="flex gap-2"><button type="button" className="border rounded-lg px-3 py-2 font-bold" onClick={()=>onOpenReport({...doc,requestedSection:"workers",openMode:"view"})}>Open Report</button><button type="button" className="rounded-lg bg-blue-50 px-3 py-2 font-bold text-blue-700" onClick={()=>onOpenReport({...doc,requestedSection:"workers",openMode:"edit"})}>Edit & Resubmit</button></div></div>)}
+            </section>}
 
             {isAdminLike(user.role) && +(report.worker.totalPending || 0) > 0 && (
               <button
@@ -7703,7 +7791,7 @@ function PublicQuotationPage({ token }) {
   if (loading) return <div className="min-h-screen bg-slate-100 grid place-items-center"><Loader /></div>;
   if (error && !quotation) return <div className="min-h-screen bg-slate-100 grid place-items-center p-6"><div className="bg-white border border-red-200 p-6 rounded-lg max-w-md text-center"><h1 className="font-black text-xl">Quotation unavailable</h1><p className="text-sm text-slate-600 mt-2">{error}</p></div></div>;
   return <div className="min-h-screen bg-slate-100 print:bg-white">
-    <header className="sticky top-0 z-20 bg-slate-950 text-white px-4 py-3 print:hidden"><div className="max-w-5xl mx-auto flex items-center gap-3"><img src={COMPANY.logo} alt="PK Interlock" className="w-9 h-9 bg-white rounded-md"/><div className="flex-1"><div className="font-black text-sm">{COMPANY.shortName}</div><div className="text-xs text-slate-400">Customer Quotation</div></div><button onClick={()=>window.print()} className="h-10 px-4 rounded-lg bg-white text-slate-950 font-bold">Print / PDF</button></div></header>
+    <header className="sticky top-0 z-20 bg-slate-950 text-white px-4 py-3 print:hidden"><div className="max-w-5xl mx-auto flex items-center gap-3"><img src={COMPANY.logo} alt={COMPANY.shortName} className="w-9 h-9 bg-white rounded-md"/><div className="flex-1"><div className="font-black text-sm">{COMPANY.shortName}</div><div className="text-xs text-slate-400">Customer Quotation</div></div><button onClick={()=>window.print()} className="h-10 px-4 rounded-lg bg-white text-slate-950 font-bold">Print / PDF</button></div></header>
     <main className="max-w-5xl mx-auto p-2 sm:p-6 print:p-0 print:max-w-none"><QuotationDocument quotation={quotation}/>
       <div className="my-4 bg-white border border-slate-200 p-4 rounded-lg print:hidden">{quotation.signature?.dataUrl ? <div className="flex items-center gap-3 text-emerald-700 font-black"><span className="text-2xl">✓</span><div>Quotation signed successfully<div className="text-xs font-normal text-slate-500">The signed quotation is ready to print or save as PDF.</div></div></div> : <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3"><div className="flex-1"><div className="font-black">Customer Acceptance</div><div className="text-sm text-slate-500">Review the quotation above, then add your signature.</div></div><button onClick={()=>setSigning(true)} className="w-full sm:w-auto h-11 px-6 bg-emerald-600 text-white rounded-lg font-black">Sign Quotation</button></div>}</div>
       {error && <div className="mb-4 text-sm text-red-700 bg-red-50 border border-red-200 p-3 rounded-lg print:hidden">{error}</div>}
@@ -9147,6 +9235,7 @@ function CashFlowHub({ user, setPage }) {
 
 function AdminControlHub({ setPage, pendingApprovalCount = 0 }) {
   const tiles = [
+    { id:"plans", title:"Plans", sub:"Submitted planned sites and work plans", icon:CalendarCheck, tone:"blue" },
     { id:"masterdata", title:"Master Data", sub:"Manage products, materials, customers and suppliers", icon:Settings, tone:"amber" },
     { id:"completedworks", title:"Completed Works", sub:"Review site completion requests awaiting Admin approval", icon:CalendarCheck, tone:"teal", badge:pendingApprovalCount },
     { id:"devices", title:"Devices", sub:"Review and manage registered devices", icon:Smartphone, tone:"blue" },
@@ -9395,6 +9484,7 @@ function OfficeSalaryLedger({ user, role }) {
 
 function PendingWorkerSalary({ user, workerType }) {
   const personType=workerType==="Site Worker"?"site-worker":"production-worker";
+  const isUsableSalarySite=site=>{const name=String(site?.siteName||"").trim().toLowerCase();return Boolean(name)&&!["-","—","unknown","n/a","na","null","undefined"].includes(name);};
   const emptyPay={amount:"",date:today(),mode:"Cash",note:"",useAdvance:true};
   const [weekly,setWeekly]=useState({workers:[],summary:{},weekStart:"",weekEnd:""});
   const [advances,setAdvances]=useState([]);
@@ -9413,33 +9503,36 @@ function PendingWorkerSalary({ user, workerType }) {
   const advance=paymentTarget?availableAdvance(advances,{personType,personId:paymentTarget.row.worker._id,personName:paymentTarget.row.worker.name,mobile:paymentTarget.row.worker.phone}):0;
   const openPayment=async(row,scope)=>{
     const isCurrent=scope==="current-week";
-    const isPrevious=scope==="previous-week";
     const previousRows=row.previousWeekSites||[];
     const latestPreviousWeek=previousRows.reduce((latest,site)=>site.weekStart>latest?site.weekStart:latest,"");
-    const siteRows=workerType==="Site Worker"?(scope==="current-week"?(row.currentWeekSites||[]):scope==="previous-week"?previousRows.filter(site=>site.weekStart===latestPreviousWeek):scope==="historical"?previousRows.filter(site=>site.weekStart<latestPreviousWeek):[...(row.currentWeekSites||[]),...previousRows]) : [];
-    const validSiteRows=siteRows.filter(site=>site.siteName&&site.siteName.trim().toLowerCase()!=="unknown"&&(+site.pending||0)>0);
+    const siteRows=workerType==="Site Worker"?(isCurrent?(row.currentWeekSites||[]):scope==="previous-week"?previousRows.filter(site=>site.weekStart===latestPreviousWeek):scope==="historical"?previousRows.filter(site=>site.weekStart<latestPreviousWeek):[...(row.currentWeekSites||[]),...previousRows]):[];
+    const validSiteRows=siteRows.filter(site=>isUsableSalarySite(site)&&(+site.pending||0)>0);
+    const unassignedPending=workerType==="Site Worker"&&(isCurrent||scope==="all-site-weeks")?(+row.currentWeekUnassignedPending||0):0;
+    if(unassignedPending>0)validSiteRows.push({siteKey:"__unassigned_current_week__",siteName:"",displayName:"Unassigned (current week)",pending:unassignedPending,weekStart:row.currentWeek.weekStart,weekEnd:row.currentWeek.weekEnd,unassigned:true});
+    const isPrevious=scope==="previous-weeks";
     const targetPending=workerType==="Site Worker"?validSiteRows.reduce((sum,site)=>sum+(+site.pending||0),0):isCurrent?row.currentWeek.pending:isPrevious?row.previousWeeksPending:row.calculatedPending;
     if(targetPending<=0)return;
     const available=availableAdvance(advances,{personType,personId:row.worker._id,personName:row.worker.name,mobile:row.worker.phone});
-    const label=isCurrent?"Clear Current Week":isPrevious?"Clear Previous Week":scope==="historical"?"Historical Site Payment":workerType==="Site Worker"?"Make Payment":"Total Pending";
+    const label=isCurrent?"Clear Current Week":scope==="previous-week"?"Clear Previous Week":scope==="historical"?"Historical Site Payment":workerType==="Site Worker"?"Make Payment":isPrevious?"Clear Previous Week":"Make Payment";
     const target={row,scope,targetPending,label,weekStart:isCurrent?row.currentWeek.weekStart:"",weekEnd:isCurrent?row.currentWeek.weekEnd:"",siteRows:validSiteRows};
     if(workerType==="Site Worker"){
-      if(!target.siteRows.length)return window.alert("No named site/week pending amount is available for this worker");
+      if(!target.siteRows.length)return window.alert("No pending site/week amount is available for this worker");
     }
     setPaymentTarget(target);
     setPay({amount:workerType==="Site Worker"?"":String(Math.max(0,targetPending-available)),date:today(),mode:"Cash",note:`${workerType} - ${label} payment`,useAdvance:available>0,siteName:"",siteKey:""});
   };
   const makePayment=async()=>{
     if(!paymentTarget||saving)return;
-    if(workerType==="Site Worker"&&!pay.siteName)return window.alert("Select the site this salary payment is for");
     const selectedSite=workerType==="Site Worker"?(paymentTarget.siteRows||[]).find(site=>site.siteKey===pay.siteKey):null;
     if(workerType==="Site Worker"&&!selectedSite)return window.alert("Select a valid site and week with pending salary");
-    if(workerType==="Site Worker"&&(+pay.amount||0)>(+selectedSite.pending||0))return window.alert("Payment cannot exceed the selected site's pending amount for that week");
-    const adjusted=pay.useAdvance?Math.min(advance,Math.max(0,selectedPaymentPending-(+pay.amount||0))):0;
+    if(workerType==="Site Worker"&&!selectedSite.unassigned&&!pay.siteName)return window.alert("Select the site this salary payment is for");
+    const selectedSitePending=workerType==="Site Worker"?selectedSite.pending:paymentTarget.targetPending;
+    if(workerType==="Site Worker"&&(+pay.amount||0)>selectedSitePending)return window.alert("Payment cannot exceed the selected site's pending amount for that week");
+    const adjusted=pay.useAdvance?Math.min(advance,Math.max(0,selectedSitePending-(+pay.amount||0))):0;
     if((+pay.amount||0)+adjusted<=0)return;
     const source=workerType==="Site Worker"?"worker-ledger-site":"worker-ledger-production";
-    const paymentScope=workerType==="Site Worker"?(selectedSite.weekStart===weekly.weekStart?"current-week":"selected-week"):paymentTarget.scope;
     setSaving(true);
+    const paymentScope=workerType==="Site Worker"?(selectedSite.unassigned||selectedSite.weekStart===weekly.weekStart?"current-week":"selected-week"):paymentTarget.scope;
     const saved=await api("POST","/workerpayments",{workerName:paymentTarget.row.worker.name,workerId:paymentTarget.row.worker._id,personType,siteName:pay.siteName||"",amount:+pay.amount,advanceRequested:adjusted,date:pay.date,mode:pay.mode,note:pay.note,addedBy:user.name,source,paymentScope,weekStart:workerType==="Site Worker"?selectedSite.weekStart:paymentTarget.weekStart,weekEnd:workerType==="Site Worker"?selectedSite.weekEnd:paymentTarget.weekEnd});
     setSaving(false);
     if(saved?._id){setPaymentTarget(null);setPay(emptyPay);setLedgerKey(key=>key+1);load();}else if(saved?.message)window.alert(saved.message);
@@ -9456,22 +9549,22 @@ function PendingWorkerSalary({ user, workerType }) {
     </div>
     {loading?<Loader/>:<div className="space-y-3">{(weekly.workers||[]).map(row=><div key={row.worker._id} className="bg-white border rounded-lg p-4 shadow-sm">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div><div className="font-black text-gray-900">{row.worker.name}</div><div className="text-xs text-gray-500">{workerType==="Site Worker"?"Named site/week pending":"Total pending"}: <b className="text-red-600">{CURRENCY}{fmt(workerType==="Site Worker"?[...(row.currentWeekSites||[]),...(row.previousWeekSites||[])].reduce((sum,site)=>sum+(+site.pending||0),0):row.calculatedPending)}</b></div></div>
+        <div><div className="font-black text-gray-900">{row.worker.name}</div><div className="text-xs text-gray-500">{workerType==="Site Worker"?"Current pending":"Total pending"}: <b className="text-red-600">{CURRENCY}{fmt(workerType==="Site Worker"?row.currentWeek.pending:row.calculatedPending)}</b></div></div>
         <div className="flex flex-wrap gap-2">
-          {workerType==="Site Worker"?<><button disabled={!([...((row.currentWeekSites)||[]),...((row.previousWeekSites)||[])].some(site=>site.siteName&&site.siteName.trim().toLowerCase()!=="unknown"&&(+site.pending||0)>0))} onClick={()=>openPayment(row,"all-site-weeks")} className="bg-slate-800 disabled:bg-gray-300 text-white px-3 py-2 rounded-lg text-xs font-bold">Make Payment</button><button disabled={!(row.currentWeekSites||[]).some(site=>site.pending>0)} onClick={()=>openPayment(row,"current-week")} className="bg-green-600 disabled:bg-gray-300 text-white px-3 py-2 rounded-lg text-xs font-bold">Clear Current Week</button><button disabled={!(row.previousWeekSites||[]).some(site=>site.weekStart===(row.previousWeekSites||[]).reduce((latest,item)=>item.weekStart>latest?item.weekStart:latest,"")&&site.pending>0)} onClick={()=>openPayment(row,"previous-week")} className="bg-amber-500 disabled:bg-gray-300 text-white px-3 py-2 rounded-lg text-xs font-bold">Clear Previous Week</button><button disabled={!(row.previousWeekSites||[]).some(site=>site.siteName&&site.siteName.trim().toLowerCase()!=="unknown"&&(+site.pending||0)>0&&site.weekStart<(row.previousWeekSites||[]).reduce((latest,item)=>item.weekStart>latest?item.weekStart:latest,""))} onClick={()=>openPayment(row,"historical")} className="bg-indigo-600 disabled:bg-gray-300 text-white px-3 py-2 rounded-lg text-xs font-bold">Historical Site Payment</button></>:<><button disabled={row.calculatedPending<=0} onClick={()=>openPayment(row,"all")} className="bg-slate-800 disabled:bg-gray-300 text-white px-3 py-2 rounded-lg text-xs font-bold">Make Payment</button><button disabled={row.currentWeek.pending<=0} onClick={()=>openPayment(row,"current-week")} className="bg-green-600 disabled:bg-gray-300 text-white px-3 py-2 rounded-lg text-xs font-bold">Clear Current Week</button><button disabled={row.previousWeeksPending<=0} onClick={()=>openPayment(row,"previous-weeks")} className="bg-amber-500 disabled:bg-gray-300 text-white px-3 py-2 rounded-lg text-xs font-bold">Clear Previous Week</button></>}
+          {workerType==="Site Worker"?<><button disabled={!([...((row.currentWeekSites)||[]),...((row.previousWeekSites)||[])].some(site=>isUsableSalarySite(site)&&(+site.pending||0)>0)||(+row.currentWeekUnassignedPending||0)>0)} onClick={()=>openPayment(row,"all-site-weeks")} className="bg-slate-800 disabled:bg-gray-300 text-white px-3 py-2 rounded-lg text-xs font-bold">Make Payment</button><button disabled={!((+row.currentWeekUnassignedPending||0)>0||(row.currentWeekSites||[]).some(site=>isUsableSalarySite(site)&&(+site.pending||0)>0))} onClick={()=>openPayment(row,"current-week")} className="bg-green-600 disabled:bg-gray-300 text-white px-3 py-2 rounded-lg text-xs font-bold">Clear Current Week</button><button disabled={!(row.previousWeekSites||[]).some(site=>isUsableSalarySite(site)&&site.weekStart===(row.previousWeekSites||[]).reduce((latest,item)=>item.weekStart>latest?item.weekStart:latest,"")&&site.pending>0)} onClick={()=>openPayment(row,"previous-week")} className="bg-amber-500 disabled:bg-gray-300 text-white px-3 py-2 rounded-lg text-xs font-bold">Clear Previous Week</button><button disabled={!(row.previousWeekSites||[]).some(site=>isUsableSalarySite(site)&&(+site.pending||0)>0&&site.weekStart<(row.previousWeekSites||[]).reduce((latest,item)=>item.weekStart>latest?item.weekStart:latest,""))} onClick={()=>openPayment(row,"historical")} className="bg-indigo-600 disabled:bg-gray-300 text-white px-3 py-2 rounded-lg text-xs font-bold">Historical Site Payment</button></>:<><button disabled={row.calculatedPending<=0} onClick={()=>openPayment(row,"all")} className="bg-slate-800 disabled:bg-gray-300 text-white px-3 py-2 rounded-lg text-xs font-bold">Make Payment</button><button disabled={row.currentWeek.pending<=0} onClick={()=>openPayment(row,"current-week")} className="bg-green-600 disabled:bg-gray-300 text-white px-3 py-2 rounded-lg text-xs font-bold">Clear Current Week</button><button disabled={row.previousWeeksPending<=0} onClick={()=>openPayment(row,"previous-weeks")} className="bg-amber-500 disabled:bg-gray-300 text-white px-3 py-2 rounded-lg text-xs font-bold">Clear Previous Week</button></>}
         </div>
       </div>
       <div className={`grid grid-cols-2 ${workerType==="Site Worker"?"lg:grid-cols-3":"lg:grid-cols-4"} gap-2 mt-3 text-xs`}>
         <div className="bg-emerald-50 border border-emerald-100 rounded-lg p-3"><span className="block text-gray-500">Current Earned</span><b className="text-emerald-700">{CURRENCY}{fmt(row.currentWeek.earned)}</b></div>
         <div className="bg-blue-50 border border-blue-100 rounded-lg p-3"><span className="block text-gray-500">Current Paid</span><b className="text-blue-700">{CURRENCY}{fmt(row.currentWeek.paid)}</b></div>
-        <div className="bg-amber-50 border border-amber-100 rounded-lg p-3"><span className="block text-gray-500">Current Pending</span><b className="text-amber-700">{CURRENCY}{fmt(workerType==="Site Worker"?(row.currentWeekSites||[]).reduce((sum,site)=>sum+(+site.pending||0),0):row.currentWeek.pending)}</b></div>
+        <div className="bg-amber-50 border border-amber-100 rounded-lg p-3"><span className="block text-gray-500">Current Pending</span><b className="text-amber-700">{CURRENCY}{fmt(row.currentWeek.pending)}</b></div>
         {workerType!=="Site Worker"&&<div className="bg-red-50 border border-red-100 rounded-lg p-3"><span className="block text-gray-500">Old Weeks Pending</span><b className="text-red-600">{CURRENCY}{fmt(row.previousWeeksPending)}</b></div>}
       </div>
-      {workerType==="Site Worker"&&<div className="mt-3 border-t pt-3"><div className="mb-2 text-xs font-bold text-gray-600">Current-week pending by site</div><div className="flex flex-wrap gap-2">{(row.currentWeekSites||[]).filter(site=>site.siteName&&site.siteName.trim().toLowerCase()!=="unknown"&&(+site.pending||0)>0).map(site=><span key={site.siteKey||site.siteName} className="rounded-md border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs"><b>{site.siteName}</b><span className="ml-2 text-amber-800">{CURRENCY}{fmt(site.pending)}</span></span>)}</div>{(row.previousWeekSites||[]).filter(site=>site.siteName&&site.siteName.trim().toLowerCase()!=="unknown"&&(+site.pending||0)>0).length>0&&<details className="mt-3"><summary className="cursor-pointer text-xs font-bold text-blue-700">Historical site/week pending</summary><div className="mt-2 space-y-1">{(row.previousWeekSites||[]).filter(site=>site.siteName&&site.siteName.trim().toLowerCase()!=="unknown"&&(+site.pending||0)>0).map(site=><div key={site.siteKey||`${site.weekStart}::${site.siteName}`} className="flex flex-wrap justify-between gap-2 rounded border px-3 py-2 text-xs"><span><b>{site.siteName}</b><span className="ml-2 text-gray-500">{site.weekStart} to {site.weekEnd}</span></span><b className="text-amber-800">{CURRENCY}{fmt(site.pending)}</b></div>)}</div></details>}</div>}
+      {workerType==="Site Worker"&&<div className="mt-3 border-t pt-3"><div className="mb-2 text-xs font-bold text-gray-600">Current-week pending by site</div><div className="flex flex-wrap gap-2">{(row.currentWeekSites||[]).filter(site=>isUsableSalarySite(site)&&(+site.pending||0)>0).map(site=><span key={site.siteKey||site.siteName} className="rounded-md border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs"><b>{site.siteName}</b><span className="ml-2 text-amber-800">{CURRENCY}{fmt(site.pending)}</span></span>)}</div>{(row.currentWeekUnassignedPending||0)>0&&<div className="mt-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">Unassigned site pending: <b>{CURRENCY}{fmt(row.currentWeekUnassignedPending)}</b>. You can pay or clear this current-week balance; the ledger will keep the site unassigned until its correct site is identified.</div>}{(row.previousWeekSites||[]).filter(site=>isUsableSalarySite(site)&&(+site.pending||0)>0).length>0&&<details className="mt-3"><summary className="cursor-pointer text-xs font-bold text-blue-700">Historical site/week pending</summary><div className="mt-2 space-y-1">{(row.previousWeekSites||[]).filter(site=>isUsableSalarySite(site)&&(+site.pending||0)>0).map(site=><div key={site.siteKey||`${site.weekStart}::${site.siteName}`} className="flex flex-wrap justify-between gap-2 rounded border px-3 py-2 text-xs"><span><b>{site.siteName}</b><span className="ml-2 text-gray-500">{site.weekStart} to {site.weekEnd}</span></span><b className="text-amber-800">{CURRENCY}{fmt(site.pending)}</b></div>)}</div></details>}</div>}
       {workerType!=="Site Worker"&&row.previousWeeksPending>0&&<details className="mt-3 border-t pt-3"><summary className="cursor-pointer text-xs font-bold text-blue-700">View previous unpaid weeks</summary><div className="overflow-x-auto mt-2"><table className="w-full text-xs"><thead><tr className="bg-gray-50 text-gray-500"><th className="p-2 text-left">Week (Sun - Sat)</th><th className="p-2 text-right">Earned</th><th className="p-2 text-right">Paid</th><th className="p-2 text-right">Pending</th></tr></thead><tbody>{row.previousWeeks.filter(week=>week.pending>0).map(week=><tr key={week.weekStart} className="border-t"><td className="p-2">{week.weekStart} to {week.weekEnd}</td><td className="p-2 text-right">{CURRENCY}{fmt(week.earned)}</td><td className="p-2 text-right text-blue-700">{CURRENCY}{fmt(week.paid)}</td><td className="p-2 text-right font-bold text-red-600">{CURRENCY}{fmt(week.pending)}</td></tr>)}</tbody></table></div></details>}
     </div>)}{(weekly.workers||[]).length===0&&<EmptyState icon="OK" text="No weekly earnings or pending salary"/>}</div>}
     <SalaryPaymentLedger kind="salary" personType={personType} refreshKey={ledgerKey} title={`${workerType} Payment Ledger`}/>
-    {paymentTarget&&<Modal title={`${paymentTarget.label} - ${paymentTarget.row.worker.name}`} onClose={()=>!saving&&setPaymentTarget(null)}><div className="space-y-3"><div className="bg-red-50 p-3 rounded-lg"><span className="text-xs text-gray-500">{workerType==="Site Worker"&&pay.siteKey?`${pay.siteName} · ${paymentTarget.siteRows.find(site=>site.siteKey===pay.siteKey)?.weekStart||""} to ${paymentTarget.siteRows.find(site=>site.siteKey===pay.siteKey)?.weekEnd||""} pending`:"Current pending"}</span><div className="font-black text-red-600">{CURRENCY}{fmt(selectedPaymentPending)}</div>{paymentTarget.weekStart&&<div className="text-xs text-gray-500 mt-1">Sunday {paymentTarget.weekStart} to Saturday {paymentTarget.weekEnd}</div>}</div>{workerType==="Site Worker"&&<Select label="Salary Site / Week" value={pay.siteKey} options={[{value:"",label:"Select site and week"},...paymentTarget.siteRows.map(site=>({value:site.siteKey||`${site.weekStart}::${site.siteName}`,label:`${site.siteName} · ${site.weekStart} to ${site.weekEnd} · ${CURRENCY}${fmt(site.pending)}`}))]} onChange={e=>{const site=paymentTarget.siteRows.find(item=>(item.siteKey||`${item.weekStart}::${item.siteName}`)===e.target.value);setPay({...pay,siteName:site?.siteName||"",siteKey:e.target.value,amount:site?String(Math.max(0,site.pending-(pay.useAdvance?advance:0))):""});}}/>}<AdvanceAdjustment available={advance} pending={selectedPaymentPending} pay={pay} setPay={setPay}/><Input label="Payment Date" type="date" value={pay.date} onChange={e=>setPay({...pay,date:e.target.value})}/><Input label={`Cash Payment (${CURRENCY})`} type="number" value={pay.amount} onChange={e=>setPay({...pay,amount:e.target.value})}/><Select label="Payment Mode" value={pay.mode} options={["Cash","UPI","Bank Transfer"]} onChange={e=>setPay({...pay,mode:e.target.value})}/><Input label="Note" value={pay.note} onChange={e=>setPay({...pay,note:e.target.value})}/><button disabled={saving||(workerType==="Site Worker"&&!pay.siteKey)} onClick={makePayment} className="w-full bg-green-600 disabled:bg-gray-400 text-white py-3 rounded-lg font-black">{saving?"Recording Payment...":"Adjust & Mark Payment Done"}</button></div></Modal>}
+    {paymentTarget&&<Modal title={`${paymentTarget.label} - ${paymentTarget.row.worker.name}`} onClose={()=>!saving&&setPaymentTarget(null)}><div className="space-y-3"><div className="bg-red-50 p-3 rounded-lg"><span className="text-xs text-gray-500">{workerType==="Site Worker"&&pay.siteKey?"Selected site/week pending":"Current pending"}</span><div className="font-black text-red-600">{CURRENCY}{fmt(selectedPaymentPending)}</div>{paymentTarget.weekStart&&<div className="text-xs text-gray-500 mt-1">Sunday {paymentTarget.weekStart} to Saturday {paymentTarget.weekEnd}</div>}</div>{workerType==="Site Worker"&&<Select label="Salary Site / Week" value={pay.siteKey} options={[{value:"",label:"Select site/week"},...paymentTarget.siteRows.map(site=>({value:site.siteKey,label:`${site.displayName||site.siteName} · ${CURRENCY}${fmt(site.pending)}`}))]} onChange={e=>{const site=paymentTarget.siteRows.find(item=>item.siteKey===e.target.value);setPay({...pay,siteKey:e.target.value,siteName:site?.siteName||"",amount:site?String(Math.max(0,site.pending-(pay.useAdvance?advance:0))):""});}}/>}<AdvanceAdjustment available={advance} pending={selectedPaymentPending} pay={pay} setPay={setPay}/><Input label="Payment Date" type="date" value={pay.date} onChange={e=>setPay({...pay,date:e.target.value})}/><Input label={`Cash Payment (${CURRENCY})`} type="number" value={pay.amount} onChange={e=>setPay({...pay,amount:e.target.value})}/><Select label="Payment Mode" value={pay.mode} options={["Cash","UPI","Bank Transfer"]} onChange={e=>setPay({...pay,mode:e.target.value})}/><Input label="Note" value={pay.note} onChange={e=>setPay({...pay,note:e.target.value})}/><button disabled={saving||(workerType==="Site Worker"&&!pay.siteKey)} onClick={makePayment} className="w-full bg-green-600 disabled:bg-gray-400 text-white py-3 rounded-lg font-black">{saving?"Recording Payment...":"Adjust & Mark Payment Done"}</button></div></Modal>}
   </div>;
 }
 
@@ -9614,6 +9707,7 @@ function OfficeHub({ setPage, pendingApprovalCount = 0 }) {
       { id:"masterdata", title:"Master Data", sub:"Manage products, materials, customers and suppliers", icon:Settings, accent:"text-violet-700 bg-white/70 border-violet-200", surface:"bg-violet-50/80 border-violet-200 hover:border-violet-300" },
     ]},
     { title:"Site Operations", heading:"bg-sky-100 text-sky-800 border-sky-200", items:[
+      { id:"plans", title:"Plans", sub:"Submitted planned sites and work plans", icon:CalendarCheck, accent:"text-blue-700 bg-white/70 border-blue-200", surface:"bg-blue-50/80 border-blue-200 hover:border-blue-300" },
       { id:"sitework", title:"Create New Site Work", sub:"Create sites, assign workers and enter initial details", icon:Building2, accent:"text-sky-700 bg-white/70 border-sky-200", surface:"bg-sky-50/80 border-sky-200 hover:border-sky-300" },
       { id:"completedworks", title:"Completed Works", sub:"Review completed sites and give staged approvals", icon:CalendarCheck, badge:pendingApprovalCount, accent:"text-emerald-700 bg-white/70 border-emerald-200", surface:"bg-emerald-50/80 border-emerald-200 hover:border-emerald-300" },
       { id:"loadingoperations", title:"Loading & Unloading", sub:"Dispatch sold stock and record worker charges", icon:Truck, accent:"text-violet-700 bg-white/70 border-violet-200", surface:"bg-violet-50/80 border-violet-200 hover:border-violet-300" },
@@ -9827,6 +9921,7 @@ const NAV = {
   admin: [
     { id:"cashflowhub", label:"Cash Flow Records", icon:"💵" },
     { id:"admincontrol", label:"Admin Panel", icon:"🛡️" },
+    { id:"plans", label:"Plans", icon:CalendarCheck },
     { id:"officehub", label:"Office", icon:"🏢" },
     { id:"companyexpense", label:"Company Expense", icon:"CE" },
     { id:"companypurchase", label:"Company Purchase", icon:"CP" },
@@ -9867,6 +9962,7 @@ const NAV = {
     { id:"quotations", label:"Quotations", icon:"QT" },
   ],
   user: [
+    { id:"plans", label:"Plans", icon:CalendarCheck },
     { id:"cashflowhub", label:"Cash Flow Records", icon:"💵" },
     { id:"officehub", label:"Office", icon:"🏢" },
     { id:"companyexpense", label:"Company Expense", icon:"CE" },
@@ -10008,7 +10104,8 @@ export default function App() {
       api("GET","/sitework").then(sw=>setSiteWorks(Array.isArray(sw)?sw:[])).catch(()=>{});
       return;
     }
-    setLoading(true);
+    // Let the dashboard summary load while shared page data is fetched in parallel.
+    setLoading(false);
     Promise.all([api("GET","/stock"),api("GET","/raw"),api("GET","/production"),api("GET","/sales"),api("GET","/users"),api("GET","/sitework")])
       .then(([s,r,p,sa,u,sw])=>{
         setStock(Array.isArray(s)?s:[]);
@@ -10085,7 +10182,7 @@ export default function App() {
     />;
   }
 
-  const supervisorHiddenPages = ["companyexpense", "companypurchase", "workerreport", "workers", "suppliers"];
+  const supervisorHiddenPages = ["companyexpense", "companypurchase", "workerreport", "workers", "suppliers", "purchases", "plans"];
   const nestedNavPages = ["companyexpense", "companypurchase", "supervisorreports", "masterdata", "devices", "users"];
   const reportNestedPages = ["sitereport", "workerreport2", "driverreports", "dailyreport"];
   const officeNestedPages = ["sitework", "completedworks", "cashflowhub", "workers", "attendance", "stock", "sales", "purchases", "suppliers", "raw", "quotations", "productionsite"];
@@ -10146,10 +10243,11 @@ export default function App() {
       case "workerreport": return <WorkerReport user={currentUser} />;
       case "dailyreport": return <DailyReport user={currentUser} initialEditReport={pendingDailyReportEdit} onInitialEditOpened={()=>setPendingDailyReportEdit(null)} />;
       case "workplan": return <WorkPlanning siteWorks={siteWorks} user={currentUser} />;
+      case "plans": return isAdminLike(currentUser.role)?<SubmittedPlans user={currentUser}/>:null;
       case "purchases": return <Purchases user={currentUser} />;
       case "supervisorreports": return <SupervisorReports allUsers={Array.isArray(allUsers)?allUsers:[]} />;
       case "sitereport": return <AdminSiteReport user={currentUser} onEditReport={report=>{setPendingDailyReportEdit(report);navigateTo("dailyreport");}} />;
-      case "workerreport2": return <AdminWorkerReport user={currentUser} />;
+      case "workerreport2": return <AdminWorkerReport user={currentUser} onOpenReport={report=>{setPendingDailyReportEdit(report);navigateTo("dailyreport");}} />;
       case "stock": return <Stock stock={stock} setStock={setStock} user={currentUser} />;
       case "raw": return <RawMaterial raw={raw} setRaw={setRaw} user={currentUser} />;
       case "production": return <Production production={production} setProduction={setProduction} stock={stock} user={currentUser} />;
