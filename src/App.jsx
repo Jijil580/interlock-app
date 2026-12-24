@@ -4327,14 +4327,20 @@ function ProductionSite({ user, setStock }) {
 
   const isHollowProduction = () => form.productType === "hollowbrick";
   const calcProducedQty = () => isHollowProduction() && form.productionUnit === "box" ? ((+(form.boxQty || 0)) * (+(form.boxCount || 0))) : +(form.producedQty || 0);
-  const calcRateQty = () => isHollowProduction() && form.productionUnit === "box" ? +(form.boxQty || 0) : calcProducedQty();
+  const calcRateUnit = () => isHollowProduction() && form.productionUnit === "box" ? "box" : String(form.unit || form.unitType || "piece").toLowerCase();
+  const calcRateQty = () => {
+    if (isHollowProduction() && form.productionUnit === "box") return +(form.boxQty || 0);
+    if (calcRateUnit() === "sqft") return calcProductionSqft();
+    if (calcRateUnit() === "sqm") return calcProductionSqft() / 10.7639;
+    return calcProducedQty();
+  };
   const calcTotal = () => (calcRateQty() * +(form.productionRate || 0)) + +(form.loadingCharge || 0) + +(form.unloadingCharge || 0);
   const calcProductionSqft = () => isHollowProduction() ? 0 : (+(form.sqftQty || 0) || ((+(form.producedQty || 0)) * (+(form.sqftPerPiece || 0))));
   const calcPending = () => Math.max(0, calcTotal() - +(form.paymentGiven || 0));
   const productionQtyText = (entry) => entry?.productType === "hollowbrick" && entry?.productionUnit === "box"
     ? `${fmt(entry.boxQty || 0)} box x ${fmt(entry.boxCount || 0)} = ${fmt(entry.producedQty || 0)} pieces`
     : qtyWithSqft(entry, interlockTypes);
-  const productionRateLabel = (entry) => `${CURRENCY}${fmt(entry?.productionRate || 0)} / ${entry?.productType === "hollowbrick" && entry?.productionUnit === "box" ? "box" : "unit"}`;
+  const productionRateLabel = (entry) => `${CURRENCY}${fmt(entry?.productionRate || 0)} / ${entry?.productType === "hollowbrick" && entry?.productionUnit === "box" ? "box" : String(entry?.unit || entry?.unitType || "piece").toLowerCase()}`;
   const productionWorkers = workers.filter(w => workerTypeOf(w)==="Production Worker" && isActiveWorker(w));
 
   const selectWorker = (id) => {
@@ -4366,7 +4372,7 @@ function ProductionSite({ user, setStock }) {
     if (!form.itemName) { setSaveError("Select an item"); return; }
     const producedQty = calcProducedQty();
     if (!producedQty) { setSaveError(isHollowProduction() && form.productionUnit === "box" ? "Enter no. of boxes. If total is still 0, set 1 box count in Hollow Brick master." : "Enter produced quantity"); return; }
-    if (!+(form.productionRate)) { setSaveError("Enter rate per box/unit manually"); return; }
+    if (!+(form.productionRate)) { setSaveError("Enter rate per selected unit manually"); return; }
     const audit = editingProductionId ? requestAuditReason("edit", "production entry", user) : null;
     if (editingProductionId && !audit) return;
     setSaving(true);
@@ -4687,14 +4693,14 @@ function ProductionSite({ user, setStock }) {
                   setForm({ ...form, sqftPerPiece: e.target.value, sqftQty: sqftPerPiece && producedQty ? String(producedQty * sqftPerPiece) : "" });
                 }} placeholder="0" />}
                 {!isHollowProduction()&&<Input label="Total Sqft" type="number" value={calcProductionSqft()} readOnly />}
-                <Input label={`Rate per ${isHollowProduction() && form.productionUnit === "box" ? "Box" : "Unit"} (${CURRENCY}) *`} type="number" step="any" value={form.productionRate} onChange={e => setForm({ ...form, productionRate: e.target.value })} placeholder={isHollowProduction() && form.productionUnit === "box" ? "Rate per box" : "Rate per unit"} />
+                <Input label={`Rate per ${isHollowProduction() && form.productionUnit === "box" ? "Box" : (form.unit || form.unitType || "Unit")} (${CURRENCY}) *`} type="number" step="any" value={form.productionRate} onChange={e => setForm({ ...form, productionRate: e.target.value })} placeholder={isHollowProduction() && form.productionUnit === "box" ? "Rate per box" : "Rate per selected unit"} />
                 <Input label={`Loading Charge (${CURRENCY})`} type="number" step="any" value={form.loadingCharge} onChange={e => setForm({ ...form, loadingCharge: e.target.value })} placeholder="0" />
                 <Input label={`Unloading Charge (${CURRENCY})`} type="number" step="any" value={form.unloadingCharge} onChange={e => setForm({ ...form, unloadingCharge: e.target.value })} placeholder="0" />
                 <Input label={`Payment Given (${CURRENCY})`} type="number" step="any" value={form.paymentGiven} onChange={e => setForm({ ...form, paymentGiven: e.target.value })} placeholder="0" />
               </div>
               {+(form.producedQty) > 0 && +(form.productionRate) > 0 && (
                 <div className="bg-gray-50 rounded-xl p-2 text-xs text-gray-600 text-center">
-                  {isHollowProduction() && form.productionUnit === "box" ? `${fmt(form.boxQty)} box x ${fmt(form.boxCount)} = ${fmt(calcProducedQty())} pieces` : `${form.producedQty} ${form.unit} / ${fmt(calcProductionSqft())} sqft`} x {CURRENCY}{form.productionRate}
+                  {isHollowProduction() && form.productionUnit === "box" ? `${fmt(form.boxQty)} box x ${fmt(form.boxCount)} = ${fmt(calcProducedQty())} pieces` : `${fmt(calcRateQty())} ${calcRateUnit()}`} x {CURRENCY}{form.productionRate}
                   {+(form.loadingCharge || 0) > 0 ? ` + Loading ${CURRENCY}${fmt(form.loadingCharge)}` : ""}
                   {+(form.unloadingCharge || 0) > 0 ? ` + Unloading ${CURRENCY}${fmt(form.unloadingCharge)}` : ""}
                   {" = "}<b className="text-green-700">{CURRENCY}{fmt(calcTotal())}</b>
