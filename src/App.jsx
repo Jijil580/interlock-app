@@ -9092,7 +9092,7 @@ function CashTransactionLedger({ user, allUsers, siteWorks, partyType }) {
 
 function LoadingOperations({ user }) {
   const newKey=()=>globalThis.crypto?.randomUUID?.()||`dispatch-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-  const emptyForm=()=>({date:today(),time:new Date().toTimeString().slice(0,5),operation:"load",saleId:"",product:"Cement",unit:"bag",siteId:"",workerId:"",quantity:"",rate:"",totalAmount:"",remarks:"",submissionKey:newKey()});
+  const emptyForm=()=>({date:today(),time:new Date().toTimeString().slice(0,5),operation:"load",saleId:"",product:"Cement",unit:"bag",siteId:"",siteOption:"production",siteNameManual:"",workerId:"",quantity:"",rate:"",totalAmount:"",remarks:"",submissionKey:newKey()});
   const [data,setData]=useState({sales:[],summary:[],operations:[]});
   const [sites,setSites]=useState([]);
   const [workers,setWorkers]=useState([]);
@@ -9142,7 +9142,7 @@ function LoadingOperations({ user }) {
   });
   const save=async()=>{
     setMessage("");
-    if(isCement){if(!form.product?.trim()||!form.siteId||!form.workerId||+(form.quantity||0)<=0)return setMessage("Enter cement name, site, worker and quantity");}
+    if(isCement){if(!form.product?.trim()||!form.workerId||+(form.quantity||0)<=0||form.siteOption==="other"&&!form.siteNameManual?.trim())return setMessage("Enter cement name, worker, quantity and site name if Other is selected");}
     else {if(!form.saleId||!form.siteId||!form.workerId||+(form.quantity||0)<=0)return setMessage("Select sale, site, worker and quantity");if(+(form.quantity||0)>availableQty)return setMessage(`Only ${fmt(availableQty)} ${selectedSale?.unit||"piece"} available to ${form.operation}`);}
     setSaving(true);
     const audit=editingId?requestAuditReason("edit","loading/unloading entry",user):null;
@@ -9156,7 +9156,7 @@ function LoadingOperations({ user }) {
     setEditingId(String(entry._id));
     setMessage("");
     setProductFamily(saleFamily(entry));
-    setForm({date:entry.date||today(),time:entry.time||"",operation:entry.operation,saleId:entry.saleId||"",product:entry.product||"Cement",unit:entry.unit||"bag",siteId:entry.siteId,workerId:entry.workerId,quantity:String(entry.quantity||""),rate:String(entry.rate||""),totalAmount:String(entry.totalAmount||""),remarks:entry.remarks||"",submissionKey:entry.submissionKey||newKey()});
+    setForm({date:entry.date||today(),time:entry.time||"",operation:entry.operation,saleId:entry.saleId||"",product:entry.product||"Cement",unit:entry.unit||"bag",siteId:entry.siteId||"",siteOption:entry.siteName==="Production Site"?"production":"other",siteNameManual:entry.siteName&&entry.siteName!=="Production Site"?entry.siteName:"",workerId:entry.workerId,quantity:String(entry.quantity||""),rate:String(entry.rate||""),totalAmount:String(entry.totalAmount||""),remarks:entry.remarks||"",submissionKey:entry.submissionKey||newKey()});
     window.scrollTo({top:0,behavior:"smooth"});
   };
   const deleteEntry=async entry=>{
@@ -9186,7 +9186,7 @@ function LoadingOperations({ user }) {
       <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
         <Input label="Date" type="date" value={form.date} onChange={e=>setForm({...form,date:e.target.value})}/><Input label="Time" type="time" value={form.time} onChange={e=>setForm({...form,time:e.target.value})}/>
         {isCement?<><Input label="Cement / Product Name" value={form.product} onChange={e=>setForm({...form,product:e.target.value})}/><Select label="Unit" value={form.unit} options={["bag","kg","ton","nos","load"].map(value=>({value,label:value}))} onChange={e=>setForm({...form,unit:e.target.value})}/></>:<Select label={`${productFamily==="interlock"?"Interlock":"Hollowbricks / Ishtika"} Sold Item / Invoice`} value={form.saleId} options={[{value:"",label:saleOptions.length?"Select sale item":`No ${productFamily==="interlock"?"interlock":"hollowbrick / Ishtika"} sale available`},...saleOptions]} onChange={e=>setForm({...form,saleId:e.target.value,siteId:"",quantity:""})}/>} 
-        <Select label="Site" value={form.siteId} options={[{value:"",label:"Select site"},...siteOptions]} onChange={e=>setForm({...form,siteId:e.target.value,quantity:""})}/>
+        {isCement?<><Select label="Site (optional)" value={form.siteOption} options={[{value:"production",label:"Production Site"},{value:"other",label:"Other"}]} onChange={e=>setForm({...form,siteOption:e.target.value,siteNameManual:""})}/>{form.siteOption==="other"&&<Input label="Site Name" value={form.siteNameManual} onChange={e=>setForm({...form,siteNameManual:e.target.value})}/>}</>:<Select label="Site" value={form.siteId} options={[{value:"",label:"Select site"},...siteOptions]} onChange={e=>setForm({...form,siteId:e.target.value,quantity:""})}/>} 
         <Select label="Worker (Site or Production)" value={form.workerId} options={[{value:"",label:"Select worker"},...workerOptions]} onChange={e=>setForm({...form,workerId:e.target.value})}/>
         <Input label={`Quantity (${isCement?form.unit:(selectedSale?.unit||"piece")})`} type="number" value={form.quantity} onChange={e=>updateRate("quantity",e.target.value)}/>
         <Input label={`Charge per ${isCement?form.unit:(selectedSale?.unit||"piece")} (${CURRENCY})`} type="number" value={form.rate} onChange={e=>updateRate("rate",e.target.value)}/>
