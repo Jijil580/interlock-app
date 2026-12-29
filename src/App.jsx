@@ -9092,7 +9092,7 @@ function CashTransactionLedger({ user, allUsers, siteWorks, partyType }) {
 
 function LoadingOperations({ user }) {
   const newKey=()=>globalThis.crypto?.randomUUID?.()||`dispatch-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-  const emptyForm=()=>({date:today(),time:new Date().toTimeString().slice(0,5),operation:"load",saleId:"",siteId:"",workerId:"",quantity:"",rate:"",totalAmount:"",remarks:"",submissionKey:newKey()});
+  const emptyForm=()=>({date:today(),time:new Date().toTimeString().slice(0,5),operation:"load",saleId:"",product:"Cement",unit:"bag",siteId:"",workerId:"",quantity:"",rate:"",totalAmount:"",remarks:"",submissionKey:newKey()});
   const [data,setData]=useState({sales:[],summary:[],operations:[]});
   const [sites,setSites]=useState([]);
   const [workers,setWorkers]=useState([]);
@@ -9116,6 +9116,7 @@ function LoadingOperations({ user }) {
   useEffect(load,[]);
 
   const selectedSale=data.sales.find(sale=>sale.saleId===form.saleId);
+  const isCement=productFamily==="cement";
   const selectedSiteBalance=selectedSale?.siteBalances?.find(site=>site.siteId===form.siteId);
   const editingEntry=(data.operations||[]).find(entry=>String(entry._id)===String(editingId));
   const currentAvailable=form.operation==="load"?+(selectedSale?.availableToLoad||0):+(selectedSiteBalance?.availableToUnload||0);
@@ -9128,12 +9129,12 @@ function LoadingOperations({ user }) {
     return "interlock";
   };
   const familySales=data.sales.filter(sale=>saleFamily(sale)===productFamily);
-  const saleOptions=familySales.filter(sale=>sale.saleId===form.saleId||(form.operation==="load"?sale.availableToLoad>0:sale.availableToUnload>0)).map(sale=>({value:sale.saleId,label:`${sale.invoiceNumber||"Sale"} - ${sale.product} / ${sale.color||sale.category||sale.productType} - ${fmt(form.operation==="load"?sale.availableToLoad:sale.availableToUnload)} available`}));
+  const saleOptions=isCement?[]:familySales.filter(sale=>sale.saleId===form.saleId||(form.operation==="load"?sale.availableToLoad>0:sale.availableToUnload>0)).map(sale=>({value:sale.saleId,label:`${sale.invoiceNumber||"Sale"} - ${sale.product} / ${sale.color||sale.category||sale.productType} - ${fmt(form.operation==="load"?sale.availableToLoad:sale.availableToUnload)} available`}));
   const siteOptions=sites.map(site=>({value:String(site._id),label:`${site.customerName}${site.siteLocation?` - ${site.siteLocation}`:""}`}));
   const workerOptions=workers.map(worker=>({value:String(worker._id),label:`${worker.name} - ${workerTypeOf(worker)}`}));
   const productDetails=row=>[saleFamily(row)==="hollowbrick"?"Hollow Brick":saleFamily(row)==="cement"?"Cement":saleFamily(row)==="interlock"?"Interlock":"Other",row.category,row.color,row.size,row.thickness].filter(Boolean).join(" / ");
   const updateOperation=operation=>setForm(current=>({...current,operation,saleId:"",siteId:"",quantity:""}));
-  const updateProductFamily=family=>{setProductFamily(family);setForm(current=>({...current,saleId:"",siteId:"",quantity:""}));setMessage("");};
+  const updateProductFamily=family=>{setProductFamily(family);setForm(current=>({...current,saleId:"",product:family==="cement"?(current.product||"Cement"):"",unit:family==="cement"?(current.unit||"bag"):"",siteId:"",quantity:""}));setMessage("");};
   const updateRate=(field,value)=>setForm(current=>{
     const next={...current,[field]:value};
     if(field==="quantity"||field==="rate")next.totalAmount=String((+(field==="quantity"?value:next.quantity)||0)*(+(field==="rate"?value:next.rate)||0));
@@ -9141,12 +9142,12 @@ function LoadingOperations({ user }) {
   });
   const save=async()=>{
     setMessage("");
-    if(!form.saleId||!form.siteId||!form.workerId||+(form.quantity||0)<=0)return setMessage("Select sale, site, worker and quantity");
-    if(+(form.quantity||0)>availableQty)return setMessage(`Only ${fmt(availableQty)} ${selectedSale?.unit||"piece"} available to ${form.operation}`);
+    if(isCement){if(!form.product?.trim()||!form.siteId||!form.workerId||+(form.quantity||0)<=0)return setMessage("Enter cement name, site, worker and quantity");}
+    else {if(!form.saleId||!form.siteId||!form.workerId||+(form.quantity||0)<=0)return setMessage("Select sale, site, worker and quantity");if(+(form.quantity||0)>availableQty)return setMessage(`Only ${fmt(availableQty)} ${selectedSale?.unit||"piece"} available to ${form.operation}`);}
     setSaving(true);
     const audit=editingId?requestAuditReason("edit","loading/unloading entry",user):null;
     if(editingId&&!audit){setSaving(false);return;}
-    const result=await api(editingId?"PUT":"POST",editingId?`/loading-operations/${editingId}`:"/loading-operations",{...form,quantity:+form.quantity,rate:+form.rate,totalAmount:+form.totalAmount,addedBy:user.name,...(audit||{})});
+    const result=await api(editingId?"PUT":"POST",editingId?`/loading-operations/${editingId}`:"/loading-operations",{...form,productFamily,productType:isCement?"cement":undefined,quantity:+form.quantity,rate:+form.rate,totalAmount:+form.totalAmount,addedBy:user.name,...(audit||{})});
     if(result?._id){setMessage(result.duplicateIgnored?"This entry was already submitted. No duplicate was created.":`${form.operation==="load"?"Loading":"Unloading"} entry saved successfully`);setEditingId("");setForm(emptyForm());await load();}
     else setMessage(result?.message||"Unable to save entry");
     setSaving(false);
@@ -9155,7 +9156,7 @@ function LoadingOperations({ user }) {
     setEditingId(String(entry._id));
     setMessage("");
     setProductFamily(saleFamily(entry));
-    setForm({date:entry.date||today(),time:entry.time||"",operation:entry.operation,saleId:entry.saleId,siteId:entry.siteId,workerId:entry.workerId,quantity:String(entry.quantity||""),rate:String(entry.rate||""),totalAmount:String(entry.totalAmount||""),remarks:entry.remarks||"",submissionKey:entry.submissionKey||newKey()});
+    setForm({date:entry.date||today(),time:entry.time||"",operation:entry.operation,saleId:entry.saleId||"",product:entry.product||"Cement",unit:entry.unit||"bag",siteId:entry.siteId,workerId:entry.workerId,quantity:String(entry.quantity||""),rate:String(entry.rate||""),totalAmount:String(entry.totalAmount||""),remarks:entry.remarks||"",submissionKey:entry.submissionKey||newKey()});
     window.scrollTo({top:0,behavior:"smooth"});
   };
   const deleteEntry=async entry=>{
@@ -9184,15 +9185,15 @@ function LoadingOperations({ user }) {
       </div>
       <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
         <Input label="Date" type="date" value={form.date} onChange={e=>setForm({...form,date:e.target.value})}/><Input label="Time" type="time" value={form.time} onChange={e=>setForm({...form,time:e.target.value})}/>
-        <Select label={`${productFamily==="interlock"?"Interlock":productFamily==="cement"?"Cement":"Hollowbricks / Ishtika"} Sold Item / Invoice`} value={form.saleId} options={[{value:"",label:saleOptions.length?"Select sale item":`No ${productFamily==="interlock"?"interlock":productFamily==="cement"?"cement":"hollowbrick / Ishtika"} sale available`},...saleOptions]} onChange={e=>setForm({...form,saleId:e.target.value,siteId:"",quantity:""})}/>
+        {isCement?<><Input label="Cement / Product Name" value={form.product} onChange={e=>setForm({...form,product:e.target.value})}/><Select label="Unit" value={form.unit} options={["bag","kg","ton","nos","load"].map(value=>({value,label:value}))} onChange={e=>setForm({...form,unit:e.target.value})}/></>:<Select label={`${productFamily==="interlock"?"Interlock":"Hollowbricks / Ishtika"} Sold Item / Invoice`} value={form.saleId} options={[{value:"",label:saleOptions.length?"Select sale item":`No ${productFamily==="interlock"?"interlock":"hollowbrick / Ishtika"} sale available`},...saleOptions]} onChange={e=>setForm({...form,saleId:e.target.value,siteId:"",quantity:""})}/>} 
         <Select label="Site" value={form.siteId} options={[{value:"",label:"Select site"},...siteOptions]} onChange={e=>setForm({...form,siteId:e.target.value,quantity:""})}/>
         <Select label="Worker (Site or Production)" value={form.workerId} options={[{value:"",label:"Select worker"},...workerOptions]} onChange={e=>setForm({...form,workerId:e.target.value})}/>
-        <Input label={`Quantity (${selectedSale?.unit||"piece"})`} type="number" value={form.quantity} onChange={e=>updateRate("quantity",e.target.value)}/>
-        <Input label={`Charge per ${selectedSale?.unit||"piece"} (${CURRENCY})`} type="number" value={form.rate} onChange={e=>updateRate("rate",e.target.value)}/>
+        <Input label={`Quantity (${isCement?form.unit:(selectedSale?.unit||"piece")})`} type="number" value={form.quantity} onChange={e=>updateRate("quantity",e.target.value)}/>
+        <Input label={`Charge per ${isCement?form.unit:(selectedSale?.unit||"piece")} (${CURRENCY})`} type="number" value={form.rate} onChange={e=>updateRate("rate",e.target.value)}/>
         <Input label={`Total Worker Charge (${CURRENCY})`} type="number" value={form.totalAmount} onChange={e=>setForm({...form,totalAmount:e.target.value,rate:""})}/>
         <Input label="Remarks" value={form.remarks} onChange={e=>setForm({...form,remarks:e.target.value})}/>
       </div>
-      {saleOptions.length===0&&<div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800">No sold {productFamily==="interlock"?"interlock":productFamily==="cement"?"cement":"hollowbrick / Ishtika"} item is waiting for {form.operation==="load"?"loading":"unloading"}. Submit its sale first, then it will appear here automatically.</div>}
+      {isCement?<div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700">Cement is entered directly. Sale and purchase availability are not checked.</div>:saleOptions.length===0&&<div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800">No sold {productFamily==="interlock"?"interlock":"hollowbrick / Ishtika"} item is waiting for {form.operation==="load"?"loading":"unloading"}. Submit its sale first, then it will appear here automatically.</div>}
       {selectedSale&&<div className="rounded-lg bg-slate-50 border p-3 text-xs"><div className="font-black text-slate-900">{selectedSale.product}</div><div className="text-slate-500">{productDetails(selectedSale)} · Sold {fmt(selectedSale.sold)} {selectedSale.unit}</div><div className="mt-2 grid grid-cols-3 gap-2 text-center"><div className="bg-white rounded p-2"><b className="text-blue-700">{fmt(selectedSale.availableToLoad)}</b><div>To Load</div></div><div className="bg-white rounded p-2"><b className="text-green-700">{fmt(selectedSale.availableToUnload)}</b><div>Loaded, not unloaded</div></div><div className="bg-white rounded p-2"><b className="text-violet-700">{fmt(availableQty)}</b><div>Available for this entry</div></div></div>{form.operation==="unload"&&form.siteId&&!selectedSiteBalance&&<div className="mt-2 font-bold text-red-600">Nothing has been loaded for this sale at the selected site.</div>}</div>}
       <div className="flex flex-wrap gap-2 items-center"><button type="button" disabled={saving} onClick={save} className="bg-violet-600 hover:bg-violet-700 disabled:opacity-60 text-white px-5 py-2.5 rounded-lg text-sm font-black">{saving?"Saving...":editingId?"Update Entry":"Submit Entry"}</button>{editingId&&<button type="button" onClick={cancelEdit} className="bg-gray-100 px-4 py-2.5 rounded-lg text-sm font-bold">Cancel</button>}{message&&<span className={`text-xs font-bold ${message.includes("success")||message.includes("already")||message.includes("deleted")?"text-green-700":"text-red-600"}`}>{message}</span>}</div>
     </SectionBox>
