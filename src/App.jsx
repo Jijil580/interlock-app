@@ -9718,7 +9718,7 @@ function CompletedSiteApprovals({ user, setGlobalSiteWorks }) {
 function OfficeHub({ setPage, pendingApprovalCount = 0, user }) {
   const [officeBalance, setOfficeBalance] = useState(null);
   const money = value => `${CURRENCY}${fmt(value)}`;
-  useEffect(() => { const date=today(); api("GET", `/cashflow?role=${encodeURIComponent(user?.role || "user")}&name=${encodeURIComponent(user?.name || "")}&date=${date}`).then(data => { const rows=(data?.history||[]).filter(row=>row.date===date); setOfficeBalance(rows.reduce((sum,row)=>sum+(+(row.received)||0)-(+(row.totalExpenses)||0),0)); }); }, [user?.role, user?.name]);
+  useEffect(() => { const date=today(); const query=user?.role === "user" ? `?fromDate=${date}&toDate=${date}&addedBy=${encodeURIComponent(user.name)}` : `?fromDate=${date}&toDate=${date}`; api("GET", `/cash-transactions${query}`).then(data => { const rows=Array.isArray(data?.records)?data.records:[]; setOfficeBalance(rows.reduce((sum,row)=>sum+(row.direction === "receive" ? 1 : -1)*(+(row.amount)||0),0)); }); }, [user?.role, user?.name]);
   const groups = [
     { title:"Company Setup", heading:"bg-violet-100 text-violet-800 border-violet-200", items:[
       { id:"masterdata", title:"Master Data", sub:"Manage products, materials, customers and suppliers", icon:Settings, accent:"text-violet-700 bg-white/70 border-violet-200", surface:"bg-violet-50/80 border-violet-200 hover:border-violet-300" },
