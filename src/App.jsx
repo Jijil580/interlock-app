@@ -9754,6 +9754,7 @@ function OfficeHub({ setPage, pendingApprovalCount = 0, user }) {
       { id:"salaryhub", title:"Salary", sub:"View and settle pending worker payments", icon:WalletCards, accent:"text-pink-700 bg-white/70 border-pink-200", surface:"bg-pink-50/80 border-pink-200 hover:border-pink-300" },
       { id:"cashflowhub", title:"Cash Flow Records", sub:"Review daily cash and company records", icon:Landmark, accent:"text-green-700 bg-white/70 border-green-200", surface:"bg-green-50/80 border-green-200 hover:border-green-300" },
       { id:"cashtransactions", title:"Cash Transactions", sub:"Receive and transfer cash between accounts", icon:ArrowLeftRight, accent:"text-indigo-700 bg-white/70 border-indigo-200", surface:"bg-indigo-50/80 border-indigo-200 hover:border-indigo-300" },
+      { id:"daybook", title:"Day Book", sub:"Printable daily cash and activity report", icon:BookOpen, accent:"text-emerald-700 bg-white/70 border-emerald-200", surface:"bg-emerald-50/80 border-emerald-200 hover:border-emerald-300" },
     ]},
   ];
   return (
