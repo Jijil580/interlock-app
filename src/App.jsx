@@ -10025,6 +10025,7 @@ export default function App() {
   ACTIVE_LANGUAGE = language;
   const [successToast, setSuccessToast] = useState("");
   const [page, setPage] = useState("dashboard");
+  const [officeExpanded, setOfficeExpanded] = useState(false);
   const pageHistory = useRef([]);
   const pageRef = useRef("dashboard");
   const appHistoryInitialized = useRef(false);
@@ -10323,12 +10324,11 @@ export default function App() {
           </div>
         </div>
         <nav className="flex-1 px-3 py-5 space-y-1 overflow-y-auto">
-          {nav.map(item=>(
-            <button key={item.id} onClick={()=>navigateTo(item.id)}
-              className={`w-full flex items-center gap-3 px-3.5 py-3 rounded-lg text-sm font-bold transition-all ${page===item.id?"bg-blue-500 text-white shadow-md":"text-blue-100/75 hover:bg-white/10 hover:text-white"}`}>
-              <span className="w-5 h-5 flex items-center justify-center shrink-0"><UiIcon icon={NAV_ICON_MAP[item.id] || item.icon} size={18}/></span><span className="flex-1 text-left">{tr(item.label, language)}</span>{pendingApprovalCount>0&&(item.id==="officehub"||item.id==="admincontrol")&&<span className="inline-flex items-center gap-1 rounded-full bg-amber-400 px-1.5 py-0.5 text-[10px] font-black text-slate-950"><Bell size={12}/>{pendingApprovalCount}</span>}
-            </button>
-          ))}
+          {nav.map(item=>{
+            const isOffice=item.id==="officehub";
+            const officeItems=[{id:"cashflowhub",label:"Cash Flow Records",icon:"CF"},{id:"cashtransactions",label:"Cash Transactions",icon:"CT"},{id:"sitework",label:"Create New Site Work",icon:"SW"},{id:"sales",label:"Sales",icon:"S"},{id:"purchases",label:"Purchases",icon:"P"},{id:"productionsite",label:"Production Site",icon:"PR"},{id:"salaryhub",label:"Salary",icon:"SAL"}];
+            return <React.Fragment key={item.id}><button onClick={()=>{navigateTo(item.id);if(isOffice)setOfficeExpanded(open=>!open);}} className={`w-full flex items-center gap-3 px-3.5 py-3 rounded-lg text-sm font-bold transition-all ${page===item.id?"bg-blue-500 text-white shadow-md":"text-blue-100/75 hover:bg-white/10 hover:text-white"}`}><span className="w-5 h-5 flex items-center justify-center shrink-0"><UiIcon icon={NAV_ICON_MAP[item.id] || item.icon} size={18}/></span><span className="flex-1 text-left">{tr(item.label, language)}</span>{isOffice&&<span className="text-xs">{officeExpanded?"▲":"▼"}</span>}{pendingApprovalCount>0&&(item.id==="officehub"||item.id==="admincontrol")&&<span className="inline-flex items-center gap-1 rounded-full bg-amber-400 px-1.5 py-0.5 text-[10px] font-black text-slate-950"><Bell size={12}/>{pendingApprovalCount}</span>}</button>{isOffice&&officeExpanded&&<div className="ml-5 pl-3 border-l border-white/15 space-y-0.5">{officeItems.map(sub=><button key={sub.id} onClick={()=>navigateTo(sub.id)} className={`w-full flex items-center gap-2 px-2.5 py-2 rounded-md text-xs font-semibold text-left ${page===sub.id?"bg-blue-400/80 text-white":"text-blue-100/70 hover:bg-white/10 hover:text-white"}`}><span className="w-4 text-center text-[10px]">{sub.icon}</span><span>{sub.label}</span></button>)}</div>}</React.Fragment>;
+          })}
         </nav>
         <div className="px-3 py-4 border-t border-white/10">
           <div className="px-2 pb-3 text-center">
