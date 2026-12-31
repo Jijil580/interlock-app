@@ -8932,6 +8932,7 @@ function CashTransactionsHub({ setPage }) {
     { id:"cashtransactiondriver", title:"Driver Cash", sub:"Cash received from or given to drivers", icon:"DR", color:"bg-orange-500 border-orange-600 hover:bg-orange-600" },
     { id:"cashtransactionsupervisor", title:"Supervisor Cash", sub:"Cash received from or given to supervisors", icon:"SV", color:"bg-emerald-600 border-emerald-700 hover:bg-emerald-700" },
     { id:"cashtransactionadmin", title:"Admin Cash", sub:"Cash received from or given to admins", icon:"AD", color:"bg-blue-600 border-blue-700 hover:bg-blue-700" },
+    { id:"cashtransactionexpense", title:"Other Expense", sub:"Record office expenses with payment method and purpose", icon:"EX", color:"bg-red-600 border-red-700 hover:bg-red-700" },
   ];
   return (
     <div className="space-y-4">
@@ -8950,11 +8951,12 @@ function CashTransactionsHub({ setPage }) {
 
 function CashTransactionLedger({ user, allUsers, siteWorks, partyType }) {
   const isSite = partyType === "site";
-  const partyTitle = partyType === "driver" ? "Driver" : partyType === "supervisor" ? "Supervisor" : isSite ? "Site" : "Admin";
+  const isExpense = partyType === "expense";
+  const partyTitle = partyType === "driver" ? "Driver" : partyType === "supervisor" ? "Supervisor" : isSite ? "Site" : isExpense ? "Other Expense" : "Admin";
   const partyPlural = isSite ? "Sites" : `${partyTitle}s`;
   const parties = isSite
     ? (siteWorks || []).map(site=>({ ...site, name:site.customerName, mobile:site.siteLocation || site.phone || "" }))
-    : (allUsers || []).filter(person => person.role === partyType);
+    : isExpense ? [] : (allUsers || []).filter(person => person.role === partyType);
   const [partyFilter, setPartyFilter] = useState("");
   const [dateMode, setDateMode] = useState("all");
   const [selectedDate, setSelectedDate] = useState(today());
@@ -8968,7 +8970,7 @@ function CashTransactionLedger({ user, allUsers, siteWorks, partyType }) {
   const [editingId, setEditingId] = useState("");
   const [reloadKey, setReloadKey] = useState(0);
   const currentTime = () => new Date().toTimeString().slice(0,5);
-  const [form, setForm] = useState({ date:today(), time:currentTime(), direction:"receive", partyId:"", partyName:"", amount:"", paymentMode:"Cash", note:"" });
+  const [form, setForm] = useState({ date:today(), time:currentTime(), direction:"receive", partyId:"", partyName:"", expenseFor:"", amount:"", paymentMode:"Cash", note:"" });
 
   const monthRange = month => {
     const [year, mon] = String(month || today().slice(0,7)).split("-");
@@ -8997,13 +8999,13 @@ function CashTransactionLedger({ user, allUsers, siteWorks, partyType }) {
 
   const resetForm = () => {
     setEditingId("");
-    setForm({ date:today(), time:currentTime(), direction:"receive", partyId:"", partyName:partyFilter || "", amount:"", paymentMode:"Cash", note:"" });
+    setForm({ date:today(), time:currentTime(), direction:"receive", partyId:"", partyName:partyFilter || "", expenseFor:"", amount:"", paymentMode:"Cash", note:"" });
   };
   const save = async () => {
     setMessage("");
     const selectedParty = parties.find(person => isSite ? String(person._id) === String(form.partyId) : person.name === form.partyName);
-    const payload = { ...form, partyType, partyId:selectedParty?._id || form.partyId || "", partyName:selectedParty?.name || form.partyName, amount:+(form.amount || 0), addedBy:user.name, addedByRole:user.role };
-    if (!payload.partyName || payload.amount <= 0) return setMessage(`Select ${partyTitle.toLowerCase()} and enter amount`);
+    const payload = { ...form, partyType, partyId:selectedParty?._id || form.partyId || "", partyName:isExpense ? "Other Expense" : selectedParty?.name || form.partyName, note:isExpense ? form.expenseFor : form.note, direction:isExpense ? "give" : form.direction, amount:+(form.amount || 0), addedBy:user.name, addedByRole:user.role };
+    if ((isExpense ? !payload.note : !payload.partyName) || payload.amount <= 0) return setMessage(isExpense ? "Enter what the expense is for and the amount" : `Select ${partyTitle.toLowerCase()} and enter amount`);
     const audit = editingId ? requestAuditReason("edit", "cash transaction", user) : null;
     if (editingId && !audit) return;
     const saved = await api(editingId ? "PUT" : "POST", editingId ? `/cash-transactions/${editingId}` : "/cash-transactions", { ...payload, ...(audit || {}) });
@@ -9047,11 +9049,11 @@ function CashTransactionLedger({ user, allUsers, siteWorks, partyType }) {
         <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
           <Input label="Date" type="date" value={form.date} onChange={e=>setForm({...form,date:e.target.value})} />
           <Input label="Time" type="time" value={form.time||""} onChange={e=>setForm({...form,time:e.target.value})} />
-          <Select label={partyTitle} value={isSite?form.partyId:form.partyName} options={partyOptions} onChange={e=>{const selected=parties.find(person=>String(isSite?person._id:person.name)===e.target.value);setForm({...form,partyId:isSite?e.target.value:"",partyName:selected?.name||e.target.value});}} />
-          {isSite?<div><div className="text-xs font-semibold text-gray-600 mb-1">Transaction</div><div className="rounded-lg border border-green-200 bg-green-50 px-3 py-2.5 text-sm font-bold text-green-700">Receive Cash From Site</div></div>:<Select label="Transaction" value={form.direction} options={[{value:"receive",label:`Receive From ${partyTitle}`},{value:"give",label:`Give To ${partyTitle}`}]} onChange={e=>setForm({...form,direction:e.target.value})} />}
+          {!isExpense&&<Select label={partyTitle} value={isSite?form.partyId:form.partyName} options={partyOptions} onChange={e=>{const selected=parties.find(person=>String(isSite?person._id:person.name)===e.target.value);setForm({...form,partyId:isSite?e.target.value:"",partyName:selected?.name||e.target.value});}} />}
+          {isExpense?<Input label="For what?" value={form.expenseFor} onChange={e=>setForm({...form,expenseFor:e.target.value})} placeholder="Example: Electricity bill" />:isSite?<div><div className="text-xs font-semibold text-gray-600 mb-1">Transaction</div><div className="rounded-lg border border-green-200 bg-green-50 px-3 py-2.5 text-sm font-bold text-green-700">Receive Cash From Site</div></div>:<Select label="Transaction" value={form.direction} options={[{value:"receive",label:`Receive From ${partyTitle}`},{value:"give",label:`Give To ${partyTitle}`}]} onChange={e=>setForm({...form,direction:e.target.value})} />}
           <Input label={`Amount (${CURRENCY})`} type="number" value={form.amount} onChange={e=>setForm({...form,amount:e.target.value})} />
           <Select label="Payment Mode" value={form.paymentMode} options={["Cash","UPI","Bank Transfer","Cheque"]} onChange={e=>setForm({...form,paymentMode:e.target.value})} />
-          <Input label="Note" value={form.note} onChange={e=>setForm({...form,note:e.target.value})} />
+          {!isExpense&&<Input label="Note" value={form.note} onChange={e=>setForm({...form,note:e.target.value})} />}
         </div>
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <button onClick={save} className="bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg text-sm font-bold">{editingId ? "Update Transaction" : "Submit Transaction"}</button>
@@ -10273,6 +10275,7 @@ export default function App() {
       case "cashtransactiondriver": return isAdminLike(currentUser.role)?<CashTransactionLedger user={currentUser} allUsers={allUsers} siteWorks={siteWorks} partyType="driver" />:null;
       case "cashtransactionsupervisor": return isAdminLike(currentUser.role)?<CashTransactionLedger user={currentUser} allUsers={allUsers} siteWorks={siteWorks} partyType="supervisor" />:null;
       case "cashtransactionadmin": return isAdminLike(currentUser.role)?<CashTransactionLedger user={currentUser} allUsers={allUsers} siteWorks={siteWorks} partyType="admin" />:null;
+      case "cashtransactionexpense": return isAdminLike(currentUser.role)?<CashTransactionLedger user={currentUser} allUsers={allUsers} siteWorks={siteWorks} partyType="expense" />:null;
       case "loadingoperations": return isAdminLike(currentUser.role)?<LoadingOperations user={currentUser}/>:null;
       case "completedworks": return isAdminLike(currentUser.role)?<CompletedSiteApprovals user={currentUser} setGlobalSiteWorks={setSiteWorks}/>:null;
       case "admincontrol": return currentUser.role==="admin"?<AdminControlHub setPage={navigateTo} pendingApprovalCount={pendingApprovalCount} />:null;
