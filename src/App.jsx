@@ -9715,7 +9715,10 @@ function CompletedSiteApprovals({ user, setGlobalSiteWorks }) {
   </div>;
 }
 
-function OfficeHub({ setPage, pendingApprovalCount = 0 }) {
+function OfficeHub({ setPage, pendingApprovalCount = 0, user }) {
+  const [officeBalance, setOfficeBalance] = useState(null);
+  const money = value => `${CURRENCY}${fmt(value)}`;
+  useEffect(() => { api("GET", `/cashflow?role=${encodeURIComponent(user?.role || "user")}&name=${encodeURIComponent(user?.name || "")}&date=${today()}`).then(data => setOfficeBalance(+(data?.total?.netBalance) || 0)); }, [user?.role, user?.name]);
   const groups = [
     { title:"Company Setup", heading:"bg-violet-100 text-violet-800 border-violet-200", items:[
       { id:"masterdata", title:"Master Data", sub:"Manage products, materials, customers and suppliers", icon:Settings, accent:"text-violet-700 bg-white/70 border-violet-200", surface:"bg-violet-50/80 border-violet-200 hover:border-violet-300" },
@@ -9748,6 +9751,7 @@ function OfficeHub({ setPage, pendingApprovalCount = 0 }) {
   return (
     <div className="space-y-6">
       <div><h2 className="text-xl font-black text-gray-900">Office</h2><div className="text-xs text-gray-400">Office operations and daily entries</div></div>
+      <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-4 flex items-center justify-between gap-3"><div><div className="text-xs font-black uppercase text-emerald-700">Available Office Balance Today</div><div className="text-xs text-emerald-700/70 mt-1">Site cash, sales, admin transfers and all expenses included</div></div><div className={`text-2xl font-black ${officeBalance === null || officeBalance >= 0 ? "text-emerald-800" : "text-red-700"}`}>{officeBalance === null ? "—" : money(officeBalance)}</div></div>
       {groups.map(group=><section key={group.title} className="space-y-3"><h3 className={`inline-flex rounded-md border px-3 py-2 text-xs font-black uppercase ${group.heading}`}>{group.title}</h3><div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">{group.items.map(tile=><button key={tile.id} onClick={()=>setPage(tile.id)} className={`group min-h-[104px] rounded-lg border p-4 text-left flex items-start gap-3 shadow-sm hover:shadow-md transition-all ${tile.surface}`}><span className={`w-11 h-11 rounded-lg border flex items-center justify-center shrink-0 ${tile.accent}`}><UiIcon icon={tile.icon}/></span><span className="flex-1"><span className="flex items-center gap-1 font-black text-slate-900">{tile.title}{tile.badge>0&&<span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-black text-amber-800"><Bell size={12}/>{tile.badge}</span>}</span><span className="block text-xs leading-relaxed text-slate-600 mt-1">{tile.sub}</span></span></button>)}</div></section>)}
     </div>
   );
@@ -10280,7 +10284,7 @@ export default function App() {
       case "completedworks": return isAdminLike(currentUser.role)?<CompletedSiteApprovals user={currentUser} setGlobalSiteWorks={setSiteWorks}/>:null;
       case "admincontrol": return currentUser.role==="admin"?<AdminControlHub setPage={navigateTo} pendingApprovalCount={pendingApprovalCount} />:null;
       case "salarymanagement": return currentUser.role==="admin"?<SalaryManagement user={currentUser} />:null;
-      case "officehub": return isAdminLike(currentUser.role)?<OfficeHub setPage={navigateTo} pendingApprovalCount={pendingApprovalCount} />:null;
+      case "officehub": return isAdminLike(currentUser.role)?<OfficeHub user={currentUser} setPage={navigateTo} pendingApprovalCount={pendingApprovalCount} />:null;
       case "salaryhub": return isAdminLike(currentUser.role)?<SalaryHub user={currentUser} setPage={navigateTo} />:null;
       case "salaryadvance": return isAdminLike(currentUser.role)?<AdvanceSalary user={currentUser} />:null;
       case "salaryproduction": return isAdminLike(currentUser.role)?<PendingWorkerSalary user={currentUser} workerType="Production Worker" />:null;
